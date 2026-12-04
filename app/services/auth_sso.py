@@ -1,44 +1,54 @@
 import base64
 import hashlib
 import os
-from datetime import datetime, timedelta
-from typing import Dict, Any, Optional
+from typing import Any, Dict, Optional, Tuple
 import jwt
-from jwt import PyJWKClient
-from fastapi import HTTPException, status, Depends
+from fastapi import Depends, HTTPException, status
 from fastapi.security import OAuth2PasswordBearer
+from jwt import PyJWKClient
 from app.config import settings
-from app.database import supabase
+import logging
+from datetime import datetime, timedelta, timezone
+from supabase import create_client
+
+logger = logging.getLogger("uvicorn.error")
+
+supabase = create_client(settings.SUPABASE_URL, settings.SUPABASE_KEY)
 
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/v1/auth/login")
 jwks_client = PyJWKClient(settings.MYSUKA_JWKS_URL)
 
-# Memory store sementara untuk state & verifier PKCE S256
 pkce_store: Dict[str, str] = {}
 used_jti_store: set = set()
 
-def generate_pkce_pair() -> tuple[str, str]:
-    """Membuat code_verifier dan code_challenge (S256)[cite: 2, 4]."""
-    verifier = base64.urlsafe_b64encode(os.urandom(32)).decode('utf-8').rstrip('=')
-    challenge_bytes = hashlib.sha256(verifier.encode('utf-8')).digest()
-    challenge = base64.urlsafe_b64encode(challenge_bytes).decode('utf-8').rstrip('=')
+
+def generate_pkce_pair() -> Tuple[str, str]:
+    """Membuat code_verifier dan code_challenge (S256)."""
+    verifier = base64.urlsafe_b64encode(os.urandom(32)).decode("utf-8").rstrip("=")
+    challenge_bytes = hashlib.sha256(verifier.encode("utf-8")).digest()
+    challenge = base64.urlsafe_b64encode(challenge_bytes).decode("utf-8").rstrip("=")
     return verifier, challenge
 
-def create_local_jwt_session(user_id: str, role: str, mysuka_user_id: str = None) -> str:
-    expire = datetime.utcnow() + timedelta(minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES)
-    to_encode = {
+def create_local_jwt_session(user_id: str, role: str, mysuka_user_id: Optional[str] = None) -> str:
+    """Menerbitkan access token JWT lokal Box Archive."""
+    expire_minutes = getattr(settings, "JWT_ACCESS_TOKEN_EXPIRE_MINUTES", None) or getattr(settings, "ACCESS_TOKEN_EXPIRE_MINUTES", 60)
+    secret_key = getattr(settings, "JWT_SECRET_KEY", settings.SECRET_KEY)
+    algorithm = getattr(settings, "JWT_ALGORITHM", getattr(settings, "ALGORITHM", "HS256"))
+
+    now = datetime.now(timezone.utc)
+    payload = {
         "sub": str(user_id),
-        "role": role,
-        "exp": expire
+        "role": role.lower(),
+        "exp": now + timedelta(minutes=expire_minutes),
+        "iat": now,
     }
     if mysuka_user_id:
-        to_encode["mysuka_user_id"] = mysuka_user_id
-        
-    encoded_jwt = jwt.encode(to_encode, settings.JWT_SECRET_KEY, algorithm=settings.ALGORITHM)
-    return encoded_jwt
+        payload["mysuka_user_id"] = str(mysuka_user_id)
+
+    return jwt.encode(payload, secret_key, algorithm=algorithm)
 
 async def verify_mysuka_token(token: str) -> Dict[str, Any]:
-    """Memvalidasi Handoff JWT RS256 dari My-SUKA[cite: 2, 4]."""
+    """Memvalidasi Handoff JWT RS256 dari My-SUKA."""
     try:
         signing_key = jwks_client.get_signing_key_from_jwt(token)
         payload = jwt.decode(
@@ -46,68 +56,96 @@ async def verify_mysuka_token(token: str) -> Dict[str, Any]:
             signing_key.key,
             algorithms=["RS256"],
             audience=settings.MYSUKA_CLIENT_ID,
-            issuer=settings.MYSUKA_ISSUER
+            issuer=settings.MYSUKA_ISSUER,
         )
 
         if payload.get("typ") != "mysuka_sso" or payload.get("service_id") != "archive":
-            raise HTTPException(status_code=400, detail="Claims token SSO invalid[cite: 4]")
-            
+            raise HTTPException(status_code=400, detail="Claims token SSO invalid")
+
         jti = payload.get("jti")
         if jti in used_jti_store:
-            raise HTTPException(status_code=400, detail="Token replay detected[cite: 4]")
+            raise HTTPException(status_code=400, detail="Token replay detected")
         used_jti_store.add(jti)
 
         profile = payload.get("profile", {})
         if profile.get("status") != "active":
-            raise HTTPException(status_code=403, detail="Akun My-SUKA tidak aktif[cite: 4]")
+            raise HTTPException(status_code=403, detail="Akun My-SUKA tidak aktif")
 
         return payload
     except Exception as e:
         raise HTTPException(status_code=401, detail=f"Token SSO tidak valid: {str(e)}")
 
-async def jit_provisioning_user(profile: Dict[str, Any], sub_uuid: str) -> Dict[str, Any]:
+def jit_provisioning_user(user_info: dict) -> Tuple[str, str]:
     """
-    Eksekusi JIT Mapping ke tabel public.mahasiswa atau public.dosen[cite: 2, 4].
+    1. Simpan/update payload mentah ke tabel sso_users.
+    2. Cocokkan identifier (NIM/NIP) ke tabel master (mahasiswa/dosen).
+    3. Kembalikan tuple (internal_user_id, display_nama).
     """
-    role = profile.get("role", "MAHASISWA").lower()
-    
-    if "dosen" in role:
-        # 1. Cek atau simpan ke tabel public.dosen
-        res = supabase.table("dosen").select("*").eq("mysuka_user_id", sub_uuid).execute()
-        if res.data:
-            return {"id": res.data[0]["id_dosen"], "role": "dosen"}
+    mysuka_sub = str(user_info.get("sub", ""))
+    identifier = str(user_info.get("identifier", ""))  # NIM atau NIP
+    role = str(user_info.get("role", "mahasiswa")).lower()
+    email = user_info.get("email", "")
+    nama = user_info.get("name", "Pengguna Box Archive")
 
-        new_dosen = {
-            "mysuka_user_id": sub_uuid,
-            "nidn": profile.get("nim_nip"),
-            "nama_dosen": profile.get("name", "Dosen My-SUKA"),
-            "email": profile.get("email"),
-            "auth_source": "mysuka"
-        }
-        ins = supabase.table("dosen").insert(new_dosen).execute()
-        return {"id": ins.data[0]["id_dosen"], "role": "dosen"}
-    else:
-        # 2. Cek atau simpan ke tabel public.mahasiswa
-        res = supabase.table("mahasiswa").select("*").eq("mysuka_user_id", sub_uuid).execute()
-        if res.data:
-            return {"id": res.data[0]["id_mahasiswa"], "role": "mahasiswa"}
+    try:
+        supabase.table("sso_users").upsert({
+            "mysuka_sub": mysuka_sub,
+            "identifier": identifier,
+            "role": role,
+            "email": email,
+            "nama": nama,
+            "last_login": datetime.now(timezone.utc).isoformat()
+        }, on_conflict="mysuka_sub").execute()
+    except Exception as err:
+        logger.warning(f"[SSO Sync] Gagal mencatat ke sso_users: {err}")
 
-        new_mahasiswa = {
-            "mysuka_user_id": sub_uuid,
-            "nim": profile.get("nim_nip", f"NIM-{os.urandom(4).hex()}"),
-            "nama_mahasiswa": profile.get("name", "Mahasiswa My-SUKA"),
-            "prodi": profile.get("department", "Informatika"),
-            "angkatan": datetime.now().year,
-            "status": "Aktif",
-            "email": profile.get("email"),
-            "auth_source": "mysuka"
+    target_table = "dosen" if role == "dosen" else "mahasiswa"
+    id_column = "nip" if role == "dosen" else "nim"
+
+    try:
+        match_res = supabase.table(target_table)\
+            .select("user_id, nama, mysuka_user_id")\
+            .eq(id_column, identifier)\
+            .execute()
+
+        if match_res.data and len(match_res.data) > 0:
+            record = match_res.data[0]
+            internal_user_id = str(record["user_id"])
+            display_nama = record.get("nama") or nama
+
+            if not record.get("mysuka_user_id"):
+                supabase.table(target_table)\
+                    .update({"mysuka_user_id": mysuka_sub})\
+                    .eq("user_id", internal_user_id)\
+                    .execute()
+
+            logger.info(f"[SSO Sync] User terhubung via {id_column} {identifier} -> DB ID: {internal_user_id}")
+            return internal_user_id, display_nama
+
+    except Exception as search_err:
+        logger.warning(f"[SSO Sync] Gagal lookup {target_table}: {search_err}")
+
+    try:
+        new_payload = {
+            "nama": nama,
+            "email": email,
+            "mysuka_user_id": mysuka_sub,
+            id_column: identifier
         }
-        ins = supabase.table("mahasiswa").insert(new_mahasiswa).execute()
-        return {"id": ins.data[0]["id_mahasiswa"], "role": "mahasiswa"}
+        insert_res = supabase.table(target_table).insert(new_payload).execute()
+        new_record = insert_res.data[0]
+        return str(new_record["user_id"]), nama
+    except Exception as insert_err:
+        logger.error(f"[SSO Sync] Gagal membuat user baru: {insert_err}")
+        return mysuka_sub, nama
 
 async def get_current_user(token: str = Depends(oauth2_scheme)) -> Dict[str, Any]:
+    """Mengambil payload JWT lokal pengguna terautentikasi."""
+    secret_key = getattr(settings, "JWT_SECRET_KEY", settings.SECRET_KEY)
+    algorithm = getattr(settings, "JWT_ALGORITHM", getattr(settings, "ALGORITHM", "HS256"))
+
     try:
-        payload = jwt.decode(token, settings.JWT_SECRET_KEY, algorithms=[settings.ALGORITHM])
+        payload = jwt.decode(token, secret_key, algorithms=[algorithm])
         return payload
     except Exception:
-        raise HTTPException(status_code=401, detail="Sesi lokal tidak valid atau kadaluwarsa[cite: 4]")
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Sesi lokal tidak valid atau kadaluwarsa")

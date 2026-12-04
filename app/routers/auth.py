@@ -1,100 +1,90 @@
 import base64
 import os
+import uuid
+import logging
 import httpx
-from fastapi import APIRouter, HTTPException, Depends
+from fastapi import APIRouter, HTTPException, Depends, status
+from pydantic import BaseModel
+
 from app.config import settings
 from app.schemas.auth import (
     SSOLaunchResponse, 
-    SSOCodeExchangeRequest, 
-    TokenResponse, 
     BackChannelLogoutPayload
 )
 from app.services.auth_sso import (
     generate_pkce_pair, 
     pkce_store, 
-    verify_mysuka_token, 
     jit_provisioning_user, 
     create_local_jwt_session,
     get_current_user
 )
 
-from pydantic import BaseModel
-import uuid
-import logging
-
 router = APIRouter(prefix="/api/v1/auth", tags=["Authentication Gateway"])
+
+class ExchangeCodeRequest(BaseModel):
+    code: str
+    code_verifier: str
+
+class MockLoginRequest(BaseModel):
+    identifier: str = "2310605001"
+    role: str = "mahasiswa"
+    name: str = "Aisyah Ayudia Inara"
+    email: str = "2310605001@student.uin-suka.ac.id"
+
+class TokenResponse(BaseModel):
+    access_token: str
+    token_type: str = "bearer"
+    role: str
+    mysuka_user_id: str
+    user_name: str
+    auth_source: str
+    dashboard_redirect: str
 
 #==================================================================================================
 # --- Skema Request untuk Mock Login ---
 logger = logging.getLogger("uvicorn.error")
 
-class MockLoginRequest(BaseModel):
-    role: str = "mahasiswa"
-    identifier: str = "2310605001"
-    name: str = "Aisyah Ayudia Inara"
-    email: str = "2310605001@student.uin-suka.ac.id"
-
-
 @router.post("/sso/mock-login", response_model=TokenResponse)
 async def sso_mock_login(payload: MockLoginRequest):
     """
-    [DEV ONLY] Bypass login My-SUKA untuk pengujian frontend.
+    [DEV ONLY] Bypass login My-SUKA dengan mencocokkan NIM/NIP ke DB Supabase.
     """
     try:
-        sub_uuid = uuid.uuid5(uuid.NAMESPACE_DNS, f"mock-{payload.identifier}")
-        dummy_mysuka_id = str(sub_uuid)
-        local_user_id = dummy_mysuka_id
-
+        mock_sub = str(uuid.uuid5(uuid.NAMESPACE_DNS, f"mock-{payload.identifier}"))
+        
         user_info = {
-            "sub": dummy_mysuka_id,
-            "name": payload.name,
-            "email": payload.email,
-            "role": payload.role,
+            "sub": mock_sub,
             "identifier": payload.identifier,
-            "auth_source": "mock_dev"
+            "role": payload.role,
+            "name": payload.name,
+            "email": payload.email
         }
 
-        # 1. JIT Provisioning (dengan fallback aman jika Supabase error)
-        try:
-            res = jit_provisioning_user(user_info, sub_uuid)
-            if hasattr(res, "__await__"):
-                local_user = await res
-            else:
-                local_user = res
+        internal_user_id, display_nama = jit_provisioning_user(user_info)
 
-            if isinstance(local_user, dict) and "user_id" in local_user:
-                local_user_id = str(local_user["user_id"])
-        except Exception as db_err:
-            logger.warning(f"Supabase JIT provisioning skipped for mock: {db_err}")
+        access_token = create_local_jwt_session(user_id=internal_user_id, role=payload.role)
 
-        # 2. Buat JWT Token lokal Box Archive
-        access_token = create_local_jwt_session(
-            user_id=local_user_id,
-            role=payload.role
-        )
-
-        # 3. Kembalikan TokenResponse LENGKAP sesuai skema Pydantic
         return TokenResponse(
             access_token=access_token,
-            token_type="bearer",
             role=payload.role,
-            mysuka_user_id=dummy_mysuka_id,
+            mysuka_user_id=internal_user_id,
+            user_name=display_nama,
             auth_source="mock_dev",
             dashboard_redirect=settings.MYSUKA_DASHBOARD_URL
         )
 
     except Exception as err:
-        logger.error(f"Error in sso_mock_login: {str(err)}", exc_info=True)
+        logger.error(f"Error in sso_mock_login: {err}", exc_info=True)
         raise HTTPException(
             status_code=500,
-            detail=f"Mock login backend crash: {str(err)}"
+            detail=f"Mock login error: {str(err)}"
         )
 #==================================================================================================
 
 @router.get("/sso/launch", response_model=SSOLaunchResponse)
 async def sso_launch():
     """
-    Inisiasi SSO: Membuat state & PKCE S256 challenge, lalu mengembalikan Launch URL[cite: 2, 4].
+    Inisiasi SSO: Membuat state & PKCE S256 challenge, lalu mengembalikan Launch URL.
     """
     state = base64.urlsafe_b64encode(os.urandom(16)).decode('utf-8').rstrip('=')
     verifier, challenge = generate_pkce_pair()
@@ -105,41 +95,48 @@ async def sso_launch():
     return SSOLaunchResponse(launch_url=launch_url, state=state)
 
 @router.post("/sso/exchange", response_model=TokenResponse)
-async def sso_exchange(payload: SSOCodeExchangeRequest):
+async def sso_exchange_code(payload: ExchangeCodeRequest):
     """
-    Callback Backend Exchange: Menukar authorization code ke My-SUKA IdP via HTTPS Server-to-Server[cite: 2, 4].
+    [PROD] Tukar Authorization Code dari My-SUKA SSO dengan Token ID & Sinkronkan User.
     """
-    verifier = pkce_store.pop(payload.state, None)
-    if not verifier:
-        raise HTTPException(status_code=400, detail="State PKCE invalid atau kadaluwarsa[cite: 4]")
+    token_endpoint = f"{settings.MYSUKA_ISSUER}/api/sso/token"
+    userinfo_endpoint = f"{settings.MYSUKA_ISSUER}/api/sso/userinfo"
 
     async with httpx.AsyncClient() as client:
-        res = await client.post(settings.MYSUKA_EXCHANGE_URL, json={
+        token_res = await client.post(token_endpoint, data={
             "grant_type": "authorization_code",
             "client_id": settings.MYSUKA_CLIENT_ID,
             "client_secret": settings.MYSUKA_CLIENT_SECRET,
             "code": payload.code,
-            "redirect_uri": settings.MYSUKA_CALLBACK_URL,
-            "code_verifier": verifier
+            "code_verifier": payload.code_verifier,
+            "redirect_uri": settings.MYSUKA_REDIRECT_URI
         })
-        if res.status_code != 200:
-            raise HTTPException(status_code=res.status_code, detail="Pertukaran authorization code ke Portal SSO gagal.")
-            
-        token_data = res.json()
 
-    jwt_claims = await verify_mysuka_token(token_data["access_token"])
-    
-    user_info = await jit_provisioning_user(jwt_claims["profile"], jwt_claims["sub"])
-    
-    local_token = create_local_jwt_session(
-        user_id=str(user_info["id"]),
-        role=user_info["role"],
-        auth_source="mysuka"
-    )
+        if token_res.status_code != 200:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail=f"Gagal menukar token My-SUKA: {token_res.text}"
+            )
+
+        token_data = token_res.json()
+        id_token = token_data.get("id_token") or token_data.get("access_token")
+
+        user_res = await client.get(userinfo_endpoint, headers={
+            "Authorization": f"Bearer {id_token}"
+        })
+        user_info = user_res.json() if user_res.status_code == 200 else {}
+
+    internal_user_id, display_nama = jit_provisioning_user(user_info)
+
+    role = user_info.get("role", "mahasiswa")
+    access_token = create_local_jwt_session(user_id=internal_user_id, role=role)
 
     return TokenResponse(
-        access_token=local_token,
-        auth_source="mysuka",
+        access_token=access_token,
+        role=role,
+        mysuka_user_id=internal_user_id,
+        user_name=display_nama,
+        auth_source="sso_prod",
         dashboard_redirect=settings.MYSUKA_DASHBOARD_URL
     )
 
