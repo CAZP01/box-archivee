@@ -42,22 +42,22 @@ async def get_my_courses(
         # ---------------------------------------------------------------------
         if role.lower() == "dosen":
             res = supabase.table("jadwal_kuliah") \
-                .select("id, hari, jam, ruang, tahun_ajaran, matkul(kode_matkul, nama_matkul, sks)") \
-                .eq("dosen_id", user_id) \
-                .eq("tahun_ajaran", tahun_ajaran) \
+                .select("id_jadwal, hari, jam_mulai, ruang, semester_akademik, mata_kuliah(kode_matkul, nama_matkul, sks)") \
+                .eq("id_dosen", user_id) \
+                .eq("semester_akademik", tahun_ajaran) \
                 .execute()
 
             for item in res.data:
-                matkul = item.get("matkul") or {}
+                matkul = item.get("mata_kuliah") or {}
                 courses_list.append(CourseItem(
-                    jadwal_id=str(item["id"]),
+                    jadwal_id=str(item["id_jadwal"]),
                     kode_matkul=matkul.get("kode_matkul", "-"),
                     nama_matkul=matkul.get("nama_matkul", "Tanpa Nama"),
                     sks=matkul.get("sks", 0),
                     hari=item.get("hari"),
-                    jam=item.get("jam"),
+                    jam=item.get("jam_mulai"),
                     ruang=item.get("ruang"),
-                    tahun_ajaran=item.get("tahun_ajaran")
+                    tahun_ajaran=item.get("semester_akademik")
                 ))
 
         # ---------------------------------------------------------------------
@@ -67,34 +67,34 @@ async def get_my_courses(
             res = supabase.table("peserta_kelas") \
                 .select("""
                     jadwal_kuliah!inner (
-                        id,
+                        id_jadwal,
                         hari,
-                        jam,
+                        jam_mulai,
                         ruang,
-                        tahun_ajaran,
-                        matkul (kode_matkul, nama_matkul, sks),
+                        semester_akademik,
+                        mata_kuliah (kode_matkul, nama_matkul, sks),
                         dosen (nama)
                     )
                 """) \
-                .eq("mahasiswa_id", user_id) \
-                .eq("jadwal_kuliah.tahun_ajaran", tahun_ajaran) \
+                .eq("id_mahasiswa", user_id) \
+                .eq("jadwal_kuliah.semester_akademik", tahun_ajaran) \
                 .execute()
 
             for row in res.data:
                 jadwal = row.get("jadwal_kuliah") or {}
-                matkul = jadwal.get("matkul") or {}
+                matkul = jadwal.get("mata_kuliah") or {}
                 dosen = jadwal.get("dosen") or {}
 
                 courses_list.append(CourseItem(
-                    jadwal_id=str(jadwal.get("id", "")),
+                    jadwal_id=str(jadwal.get("id_jadwal", "")),
                     kode_matkul=matkul.get("kode_matkul", "-"),
                     nama_matkul=matkul.get("nama_matkul", "Tanpa Nama"),
                     sks=matkul.get("sks", 0),
                     hari=jadwal.get("hari"),
-                    jam=jadwal.get("jam"),
+                    jam=jadwal.get("jam_mulai"),
                     ruang=jadwal.get("ruang"),
                     dosen_nama=dosen.get("nama", "Dosen Pengampu"),
-                    tahun_ajaran=jadwal.get("tahun_ajaran")
+                    tahun_ajaran=jadwal.get("semester_akademik")
                 ))
 
         return courses_list
