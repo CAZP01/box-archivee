@@ -54,7 +54,7 @@ async def sso_mock_login(payload: MockLoginRequest):
             "auth_source": "mock_dev"
         }
 
-        # 1. Coba JIT Provisioning (opsional/fallback jika Supabase error)
+        # 1. JIT Provisioning (dengan fallback aman jika Supabase error)
         try:
             res = jit_provisioning_user(user_info, sub_uuid)
             if hasattr(res, "__await__"):
@@ -67,17 +67,20 @@ async def sso_mock_login(payload: MockLoginRequest):
         except Exception as db_err:
             logger.warning(f"Supabase JIT provisioning skipped for mock: {db_err}")
 
-        # 2. Buat JWT Token lokal (HANYA kirim user_id dan role)
+        # 2. Buat JWT Token lokal Box Archive
         access_token = create_local_jwt_session(
             user_id=local_user_id,
             role=payload.role
         )
 
+        # 3. Kembalikan TokenResponse LENGKAP sesuai skema Pydantic
         return TokenResponse(
             access_token=access_token,
             token_type="bearer",
             role=payload.role,
-            mysuka_user_id=dummy_mysuka_id
+            mysuka_user_id=dummy_mysuka_id,
+            auth_source="mock_dev",
+            dashboard_redirect=settings.MYSUKA_DASHBOARD_URL
         )
 
     except Exception as err:
