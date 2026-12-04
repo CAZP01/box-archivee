@@ -31,45 +31,44 @@ class MockLoginRequest(BaseModel):
     name: str = "Pengguna Uji Coba"
     email: str = "21106050001@student.uin-suka.ac.id"
 
-
 @router.post("/sso/mock-login", response_model=TokenResponse)
 async def sso_mock_login(payload: MockLoginRequest):
     """
     [DEV ONLY] Bypass login My-SUKA untuk pengujian frontend.
     """
+    sub_uuid = uuid.uuid5(uuid.NAMESPACE_DNS, f"mock-{payload.identifier}")
+    dummy_mysuka_id = str(sub_uuid)
+    local_user_id = dummy_mysuka_id
+
+    user_info = {
+        "sub": dummy_mysuka_id,
+        "name": payload.name,
+        "email": payload.email,
+        "role": payload.role,
+        "identifier": payload.identifier,
+        "auth_source": "mock_dev"
+    }
+
     try:
-        dummy_mysuka_id = str(uuid.uuid5(uuid.NAMESPACE_DNS, f"mock-{payload.identifier}"))
-        
-        user_info = {
-            "sub": dummy_mysuka_id,
-            "name": payload.name,
-            "email": payload.email,
-            "role": payload.role,
-            "identifier": payload.identifier,
-            "auth_source": "mock_dev"
-        }
-        
-        # 1. JIT Provisioning ke Supabase
-        local_user = await jit_provisioning_user(user_info)
-        
-        # 2. Buat JWT Token lokal
-        access_token = create_local_jwt_session(
-            user_id=local_user["user_id"],
-            role=payload.role,
-            mysuka_user_id=dummy_mysuka_id
-        )
-        
-        return TokenResponse(
-            access_token=access_token,
-            token_type="bearer",
-            role=payload.role,
-            mysuka_user_id=dummy_mysuka_id
-        )
-    except Exception as e:
-        raise HTTPException(
-            status_code=500,
-            detail=f"Mock login error: {str(e)}"
-        )
+        local_user = await jit_provisioning_user(user_info, sub_uuid)
+        if isinstance(local_user, dict) and "user_id" in local_user:
+            local_user_id = str(local_user["user_id"])
+    except Exception as db_err:
+        print(f"[WARN] Supabase JIT bypass fallback: {db_err}")
+
+    # 2. Buat JWT Token lokal Box Archive
+    access_token = create_local_jwt_session(
+        user_id=local_user_id,
+        role=payload.role,
+        mysuka_user_id=dummy_mysuka_id
+    )
+
+    return TokenResponse(
+        access_token=access_token,
+        token_type="bearer",
+        role=payload.role,
+        mysuka_user_id=dummy_mysuka_id
+    )
 #==================================================================================================
 
 @router.get("/sso/launch", response_model=SSOLaunchResponse)
