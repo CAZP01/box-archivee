@@ -30,9 +30,9 @@ logger = logging.getLogger("uvicorn.error")
 
 class MockLoginRequest(BaseModel):
     role: str = "mahasiswa"
-    identifier: str = "21106050001"
-    name: str = "Pengguna Uji Coba"
-    email: str = "21106050001@student.uin-suka.ac.id"
+    identifier: str = "2310605001"
+    name: str = "Aisyah Ayudia Inara"
+    email: str = "2310605001@student.uin-suka.ac.id"
 
 
 @router.post("/sso/mock-login", response_model=TokenResponse)
