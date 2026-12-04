@@ -25,11 +25,11 @@ class CourseItem(BaseModel):
 
 @router.get("/my-courses", response_model=List[CourseItem])
 async def get_my_courses(
-    tahun_ajaran: str = Query(default="2026-2027", description="Filter tahun ajaran, misal: 2026-2027 atau 2025-2026"),
+    tahun_ajaran: str = Query(default="2026-2027", description="Filter semester akademik, misal: 2026-2027 atau 2025-2026"),
     current_user: dict = Depends(get_current_user)
 ):
     """
-    Mengambil mata kuliah sesuai role pengguna (Dosen/Mahasiswa) dan tahun ajaran aktif.
+    Mengambil mata kuliah sesuai role pengguna (Dosen/Mahasiswa) dan semester akademik aktif.
     """
     user_id = current_user.get("sub")
     role = current_user.get("role")
@@ -38,7 +38,7 @@ async def get_my_courses(
         courses_list = []
 
         # ---------------------------------------------------------------------
-        # ALUR DOSEN: Query jadwal_kuliah tempat dosen mengampu pada tahun_ajaran tsb
+        # 1. ALUR DOSEN: Query jadwal_kuliah -> mata_kuliah
         # ---------------------------------------------------------------------
         if role.lower() == "dosen":
             res = supabase.table("jadwal_kuliah") \
@@ -61,7 +61,7 @@ async def get_my_courses(
                 ))
 
         # ---------------------------------------------------------------------
-        # ALUR MAHASISWA: Query peserta_kelas join jadwal_kuliah bertahun_ajaran tsb
+        # 2. ALUR MAHASISWA: Query peserta_kelas -> jadwal_kuliah -> mata_kuliah & dosen
         # ---------------------------------------------------------------------
         else:
             res = supabase.table("peserta_kelas") \
@@ -73,7 +73,7 @@ async def get_my_courses(
                         ruang,
                         semester_akademik,
                         mata_kuliah (kode_matkul, nama_matkul, sks),
-                        dosen (nama)
+                        dosen!id_dosen (nama)
                     )
                 """) \
                 .eq("id_mahasiswa", user_id) \
