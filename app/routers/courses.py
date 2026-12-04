@@ -42,7 +42,7 @@ async def get_my_courses(
         # ---------------------------------------------------------------------
         if role.lower() == "dosen":
             res = supabase.table("jadwal_kuliah") \
-                .select("id_jadwal, hari, jam_mulai, ruang, semester_akademik, mata_kuliah(kode_matkul, nama_matkul, sks)") \
+                .select("id_jadwal, hari, jam_mulai, ruangan (nama_ruangan), semester_akademik, mata_kuliah(kode_matkul, nama_matkul, sks)") \
                 .eq("id_dosen", user_id) \
                 .eq("semester_akademik", tahun_ajaran) \
                 .execute()
@@ -56,7 +56,7 @@ async def get_my_courses(
                     sks=matkul.get("sks", 0),
                     hari=item.get("hari"),
                     jam=item.get("jam_mulai"),
-                    ruang=item.get("ruang"),
+                    ruang=item.get("ruangan", {}).get("nama_ruangan", "Tidak Diketahui"),
                     tahun_ajaran=item.get("semester_akademik")
                 ))
 
@@ -70,7 +70,7 @@ async def get_my_courses(
                         id_jadwal,
                         hari,
                         jam_mulai,
-                        ruang,
+                        ruangan (nama_ruangan),
                         semester_akademik,
                         mata_kuliah (kode_matkul, nama_matkul, sks),
                         dosen!id_dosen (nama_dosen)
@@ -92,8 +92,8 @@ async def get_my_courses(
                     sks=matkul.get("sks", 0),
                     hari=jadwal.get("hari"),
                     jam=jadwal.get("jam_mulai"),
-                    ruang=jadwal.get("ruang"),
-                    dosen_nama=dosen.get("nama", "Dosen Pengampu"),
+                    ruang=jadwal.get("ruangan", {}).get("nama_ruangan", "Tidak Diketahui"),
+                    dosen_nama=dosen.get("nama_dosen", "Dosen Pengampu"),
                     tahun_ajaran=jadwal.get("semester_akademik")
                 ))
 
