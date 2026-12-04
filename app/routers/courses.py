@@ -73,7 +73,7 @@ async def get_my_courses(
                         ruang,
                         semester_akademik,
                         mata_kuliah (kode_matkul, nama_matkul, sks),
-                        dosen!id_dosen (nama)
+                        dosen!id_dosen (nama_dosen)
                     )
                 """) \
                 .eq("id_mahasiswa", user_id) \
