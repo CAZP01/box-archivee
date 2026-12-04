@@ -82,13 +82,17 @@ def jit_provisioning_user(user_info: dict) -> Tuple[str, str]:
     3. Kembalikan tuple (internal_user_id, display_nama).
     """
     mysuka_sub = str(user_info.get("sub", ""))
-    identifier = str(user_info.get("identifier", ""))  # NIM atau NIP
+    identifier = str(
+        user_info.get("identifier") or 
+        user_info.get("nim") or 
+        user_info.get("nip") or ""
+    )
     role = str(user_info.get("role", "mahasiswa")).lower()
     email = user_info.get("email", "")
-    nama = user_info.get("name", "Pengguna Box Archive")
+    nama = user_info.get("name") or user_info.get("nama") or "Pengguna Box Archive"
 
     try:
-        supabase.table("sso_users").upsert({
+        sso_res = supabase.table("sso_users").upsert({
             "mysuka_sub": mysuka_sub,
             "identifier": identifier,
             "role": role,
@@ -96,8 +100,9 @@ def jit_provisioning_user(user_info: dict) -> Tuple[str, str]:
             "nama": nama,
             "last_login": datetime.now(timezone.utc).isoformat()
         }, on_conflict="mysuka_sub").execute()
+        print(f"DEBUG [sso_users Result]: {sso_res.data}")
     except Exception as err:
-        logger.warning(f"[SSO Sync] Gagal mencatat ke sso_users: {err}")
+        print(f"ERROR [sso_users Upsert Failed]: {err}")
 
     target_table = "dosen" if role == "dosen" else "mahasiswa"
     id_column = "nip" if role == "dosen" else "nim"
@@ -108,22 +113,24 @@ def jit_provisioning_user(user_info: dict) -> Tuple[str, str]:
             .eq(id_column, identifier)\
             .execute()
 
+        print(f"DEBUG [{target_table} Match Result]: {match_res.data}")
+
         if match_res.data and len(match_res.data) > 0:
             record = match_res.data[0]
             internal_user_id = str(record["user_id"])
             display_nama = record.get("nama") or nama
 
             if not record.get("mysuka_user_id"):
-                supabase.table(target_table)\
+                upd_res = supabase.table(target_table)\
                     .update({"mysuka_user_id": mysuka_sub})\
                     .eq("user_id", internal_user_id)\
                     .execute()
+                print(f"DEBUG [{target_table} Linked mysuka_user_id]: {upd_res.data}")
 
-            logger.info(f"[SSO Sync] User terhubung via {id_column} {identifier} -> DB ID: {internal_user_id}")
             return internal_user_id, display_nama
 
     except Exception as search_err:
-        logger.warning(f"[SSO Sync] Gagal lookup {target_table}: {search_err}")
+        print(f"ERROR [{target_table} Lookup Failed]: {search_err}")
 
     try:
         new_payload = {
@@ -133,10 +140,11 @@ def jit_provisioning_user(user_info: dict) -> Tuple[str, str]:
             id_column: identifier
         }
         insert_res = supabase.table(target_table).insert(new_payload).execute()
+        print(f"DEBUG [New {target_table} Inserted]: {insert_res.data}")
         new_record = insert_res.data[0]
         return str(new_record["user_id"]), nama
     except Exception as insert_err:
-        logger.error(f"[SSO Sync] Gagal membuat user baru: {insert_err}")
+        print(f"ERROR [Insert New {target_table} Failed]: {insert_err}")
         return mysuka_sub, nama
 
 async def get_current_user(token: str = Depends(oauth2_scheme)) -> Dict[str, Any]:

@@ -18,6 +18,7 @@ from app.services.auth_sso import (
     create_local_jwt_session,
     get_current_user
 )
+import supabase
 
 router = APIRouter(prefix="/api/v1/auth", tags=["Authentication Gateway"])
 
@@ -157,3 +158,32 @@ async def get_current_user_profile(current_user: dict = Depends(get_current_user
         "role": current_user.get("role"),
         "auth_source": current_user.get("auth_source")
     }
+
+@router.get("/debug-sso-insert")
+async def debug_sso_insert():
+    """Endpoint sementara untuk tes koneksi & penulisan ke sso_users."""
+    import uuid
+    from datetime import datetime, timezone
+    
+    test_sub = str(uuid.uuid4())
+    try:
+        res = supabase.table("sso_users").upsert({
+            "mysuka_sub": test_sub,
+            "identifier": "2310605001",
+            "role": "mahasiswa",
+            "email": "test@student.uin-suka.ac.id",
+            "nama": "Tes Penulisan Supabase",
+            "last_login": datetime.now(timezone.utc).isoformat()
+        }, on_conflict="mysuka_sub").execute()
+        
+        return {
+            "status": "SUCCESS",
+            "inserted_data": res.data,
+            "supabase_url": settings.SUPABASE_URL
+        }
+    except Exception as e:
+        return {
+            "status": "ERROR",
+            "error_detail": str(e),
+            "supabase_url": settings.SUPABASE_URL
+        }
