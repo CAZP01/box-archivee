@@ -41,7 +41,6 @@ async def sso_mock_login(payload: MockLoginRequest):
     [DEV ONLY] Bypass login My-SUKA untuk pengujian frontend.
     """
     try:
-        # Generate ID dummy yang konsisten berbasis NIM/NIP
         sub_uuid = uuid.uuid5(uuid.NAMESPACE_DNS, f"mock-{payload.identifier}")
         dummy_mysuka_id = str(sub_uuid)
         local_user_id = dummy_mysuka_id
@@ -55,25 +54,23 @@ async def sso_mock_login(payload: MockLoginRequest):
             "auth_source": "mock_dev"
         }
 
-        # 1. Coba JIT Provisioning (Bypass jika error DB)
+        # 1. Coba JIT Provisioning (opsional/fallback jika Supabase error)
         try:
             res = jit_provisioning_user(user_info, sub_uuid)
-            # Tangani jika res berupa coroutine (async) maupun dict (sync)
             if hasattr(res, "__await__"):
                 local_user = await res
             else:
                 local_user = res
-                
+
             if isinstance(local_user, dict) and "user_id" in local_user:
                 local_user_id = str(local_user["user_id"])
         except Exception as db_err:
             logger.warning(f"Supabase JIT provisioning skipped for mock: {db_err}")
 
-        # 2. Generate JWT Token lokal Box Archive
+        # 2. Buat JWT Token lokal (HANYA kirim user_id dan role)
         access_token = create_local_jwt_session(
             user_id=local_user_id,
-            role=payload.role,
-            mysuka_user_id=dummy_mysuka_id
+            role=payload.role
         )
 
         return TokenResponse(
