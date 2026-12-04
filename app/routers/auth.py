@@ -20,55 +20,75 @@ from app.services.auth_sso import (
 
 from pydantic import BaseModel
 import uuid
+import logging
 
 router = APIRouter(prefix="/api/v1/auth", tags=["Authentication Gateway"])
 
 #==================================================================================================
 # --- Skema Request untuk Mock Login ---
+logger = logging.getLogger("uvicorn.error")
+
 class MockLoginRequest(BaseModel):
-    role: str = "mahasiswa"  # "mahasiswa" atau "dosen"
-    identifier: str = "21106050001"  # NIM / NIP
+    role: str = "mahasiswa"
+    identifier: str = "21106050001"
     name: str = "Pengguna Uji Coba"
     email: str = "21106050001@student.uin-suka.ac.id"
+
 
 @router.post("/sso/mock-login", response_model=TokenResponse)
 async def sso_mock_login(payload: MockLoginRequest):
     """
     [DEV ONLY] Bypass login My-SUKA untuk pengujian frontend.
     """
-    sub_uuid = uuid.uuid5(uuid.NAMESPACE_DNS, f"mock-{payload.identifier}")
-    dummy_mysuka_id = str(sub_uuid)
-    local_user_id = dummy_mysuka_id
-
-    user_info = {
-        "sub": dummy_mysuka_id,
-        "name": payload.name,
-        "email": payload.email,
-        "role": payload.role,
-        "identifier": payload.identifier,
-        "auth_source": "mock_dev"
-    }
-
     try:
-        local_user = await jit_provisioning_user(user_info, sub_uuid)
-        if isinstance(local_user, dict) and "user_id" in local_user:
-            local_user_id = str(local_user["user_id"])
-    except Exception as db_err:
-        print(f"[WARN] Supabase JIT bypass fallback: {db_err}")
+        # Generate ID dummy yang konsisten berbasis NIM/NIP
+        sub_uuid = uuid.uuid5(uuid.NAMESPACE_DNS, f"mock-{payload.identifier}")
+        dummy_mysuka_id = str(sub_uuid)
+        local_user_id = dummy_mysuka_id
 
-    # 2. Buat JWT Token lokal Box Archive
-    access_token = create_local_jwt_session(
-        user_id=local_user_id,
-        role=payload.role,
-        mysuka_user_id=dummy_mysuka_id
-    )
+        user_info = {
+            "sub": dummy_mysuka_id,
+            "name": payload.name,
+            "email": payload.email,
+            "role": payload.role,
+            "identifier": payload.identifier,
+            "auth_source": "mock_dev"
+        }
 
-    return TokenResponse(
-        access_token=access_token,
-        token_type="bearer",
-        role=payload.role,
-        mysuka_user_id=dummy_mysuka_id
-    )
+        # 1. Coba JIT Provisioning (Bypass jika error DB)
+        try:
+            res = jit_provisioning_user(user_info, sub_uuid)
+            # Tangani jika res berupa coroutine (async) maupun dict (sync)
+            if hasattr(res, "__await__"):
+                local_user = await res
+            else:
+                local_user = res
+                
+            if isinstance(local_user, dict) and "user_id" in local_user:
+                local_user_id = str(local_user["user_id"])
+        except Exception as db_err:
+            logger.warning(f"Supabase JIT provisioning skipped for mock: {db_err}")
+
+        # 2. Generate JWT Token lokal Box Archive
+        access_token = create_local_jwt_session(
+            user_id=local_user_id,
+            role=payload.role,
+            mysuka_user_id=dummy_mysuka_id
+        )
+
+        return TokenResponse(
+            access_token=access_token,
+            token_type="bearer",
+            role=payload.role,
+            mysuka_user_id=dummy_mysuka_id
+        )
+
+    except Exception as err:
+        logger.error(f"Error in sso_mock_login: {str(err)}", exc_info=True)
+        raise HTTPException(
+            status_code=500,
+            detail=f"Mock login backend crash: {str(err)}"
+        )
 #==================================================================================================
 
 @router.get("/sso/launch", response_model=SSOLaunchResponse)
