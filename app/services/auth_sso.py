@@ -24,16 +24,18 @@ def generate_pkce_pair() -> tuple[str, str]:
     challenge = base64.urlsafe_b64encode(challenge_bytes).decode('utf-8').rstrip('=')
     return verifier, challenge
 
-def create_local_jwt_session(user_id: str, role: str, auth_source: str) -> str:
-    """Menerbitkan token sesi lokal Box Archive[cite: 2, 4]."""
-    payload = {
-        "sub": user_id,
+def create_local_jwt_session(user_id: str, role: str, mysuka_user_id: str = None) -> str:
+    expire = datetime.utcnow() + timedelta(minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES)
+    to_encode = {
+        "sub": str(user_id),
         "role": role,
-        "auth_source": auth_source,
-        "exp": datetime.utcnow() + timedelta(minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES),
-        "iat": datetime.utcnow()
+        "exp": expire
     }
-    return jwt.encode(payload, settings.JWT_SECRET_KEY, algorithm=settings.ALGORITHM)
+    if mysuka_user_id:
+        to_encode["mysuka_user_id"] = mysuka_user_id
+        
+    encoded_jwt = jwt.encode(to_encode, settings.JWT_SECRET_KEY, algorithm=settings.ALGORITHM)
+    return encoded_jwt
 
 async def verify_mysuka_token(token: str) -> Dict[str, Any]:
     """Memvalidasi Handoff JWT RS256 dari My-SUKA[cite: 2, 4]."""
