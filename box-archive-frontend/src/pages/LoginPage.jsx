@@ -1,89 +1,109 @@
-import React, { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
-import api from '../api/axios';
-import { useAuth } from '../context/AuthContext';
-import { LogIn, BookOpen } from 'lucide-react';
+import React, { useState } from "react";
+import { authService } from "../services/api";
 
 export default function LoginPage() {
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
-  const [showLocal, setShowLocal] = useState(false);
-  const [error, setError] = useState('');
-  const { saveSession } = useAuth();
-  const navigate = useNavigate();
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState(null);
 
   const handleSSOLogin = async () => {
-    try {
-      const res = await api.get('/auth/sso/launch');
-      window.location.href = res.data.launch_url;
-    } catch (err) {
-      setError('Gagal terhubung ke Portal SSO My-SUKA.');
-    }
-  };
+    setLoading(true);
+    setError(null);
 
-  const handleLocalLogin = async (e) => {
-    e.preventDefault();
     try {
-      const res = await api.post('/auth/login', { email, password });
-      saveSession(res.data.access_token, res.data.auth_source);
-      navigate('/archive/dashboard');
+      // 1. Minta Launch URL & State dari Backend
+      const { launch_url, state } = await authService.getSSOLaunchUrl();
+
+      // 2. Simpan state di sessionStorage untuk verifikasi saat callback
+      sessionStorage.setItem("sso_state", state);
+
+      // 3. Redireksi browser ke Portal SSO My-SUKA
+      window.location.href = launch_url;
     } catch (err) {
-      setError(err.response?.data?.detail || 'Login gagal.');
+      setError(err.message || "Terjadi kesalahan saat memulai sesi SSO.");
+      setLoading(false);
     }
   };
 
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100 flex items-center justify-center p-4">
-      <div className="max-w-md w-full bg-slate-900 border border-slate-800 rounded-2xl p-8 shadow-xl">
-        <div className="flex flex-col items-center mb-8">
-          <div className="p-3 bg-sky-500/10 rounded-xl mb-3 text-sky-400">
-            <BookOpen className="w-10 h-10" />
+    <div className="min-h-screen bg-slate-50 flex flex-col justify-center items-center p-4 font-sans">
+      <div className="max-w-md w-full bg-white rounded-2xl shadow-xl border border-slate-100 p-8">
+        {/* Brand Header */}
+        <div className="text-center mb-8">
+          <div className="w-16 h-16 bg-sky-500 rounded-2xl flex items-center justify-center mx-auto mb-4 shadow-lg shadow-sky-200">
+            <svg
+              className="w-8 h-8 text-white"
+              fill="none"
+              stroke="currentColor"
+              viewBox="0 0 24 24"
+            >
+              <path
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                strokeWidth={2}
+                d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10"
+              />
+            </svg>
           </div>
-          <h1 className="text-2xl font-bold">Box Archive</h1>
-          <p className="text-slate-400 text-sm mt-1">Smartclass & Class Archive System</p>
+          <h1 className="text-2xl font-bold text-slate-800 tracking-tight">
+            Box Archive
+          </h1>
+          <p className="text-sm text-slate-500 mt-1">
+            Smartclass & Lecture Archiving Platform
+          </p>
         </div>
 
-        {error && <div className="mb-4 p-3 bg-rose-500/10 border border-rose-500/20 text-rose-400 text-sm rounded-xl">{error}</div>}
-
-        <button
-          onClick={handleSSOLogin}
-          className="w-full py-3 bg-sky-400 hover:bg-sky-300 text-slate-950 font-bold rounded-xl transition flex items-center justify-center gap-2"
-        >
-          <LogIn className="w-5 h-5" />
-          Masuk via My-SUKA SSO
-        </button>
-
-        <div className="my-6 border-t border-slate-800 relative">
-          <span className="absolute left-1/2 -translate-x-1/2 -top-2.5 bg-slate-900 px-2 text-xs text-slate-500 uppercase">atau</span>
-        </div>
-
-        {!showLocal ? (
-          <button onClick={() => setShowLocal(true)} className="w-full text-center text-sm text-slate-400 hover:text-slate-200">
-            Login Khusus Admin / Petugas
-          </button>
-        ) : (
-          <form onSubmit={handleLocalLogin} className="space-y-4">
-            <input
-              type="email"
-              placeholder="Email Operasional"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              className="w-full px-4 py-2.5 bg-slate-950 border border-slate-800 rounded-xl text-sm text-slate-100 focus:outline-none focus:border-sky-400"
-              required
-            />
-            <input
-              type="password"
-              placeholder="Password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              className="w-full px-4 py-2.5 bg-slate-950 border border-slate-800 rounded-xl text-sm text-slate-100 focus:outline-none focus:border-sky-400"
-              required
-            />
-            <button type="submit" className="w-full py-2.5 bg-slate-800 hover:bg-slate-700 text-slate-100 font-medium rounded-xl text-sm">
-              Login Lokal
-            </button>
-          </form>
+        {/* Pesan Eror */}
+        {error && (
+          <div className="mb-6 p-4 bg-red-50 border-l-4 border-red-500 rounded text-sm text-red-700">
+            {error}
+          </div>
         )}
+
+        {/* Main SSO Login Action */}
+        <div className="space-y-4">
+          <button
+            onClick={handleSSOLogin}
+            disabled={loading}
+            className="w-full py-3.5 px-4 bg-sky-600 hover:bg-sky-700 active:bg-sky-800 text-white font-semibold rounded-xl shadow-md transition-all flex items-center justify-center space-x-3 disabled:opacity-60 disabled:cursor-not-allowed"
+          >
+            {loading ? (
+              <span className="flex items-center space-x-2">
+                <svg
+                  className="animate-spin h-5 w-5 text-white"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                >
+                  <circle
+                    className="opacity-25"
+                    cx="12"
+                    cy="12"
+                    r="10"
+                    stroke="currentColor"
+                    strokeWidth="4"
+                  />
+                  <path
+                    className="opacity-75"
+                    fill="currentColor"
+                    d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
+                  />
+                </svg>
+                <span>Menghubungkan ke Portal...</span>
+              </span>
+            ) : (
+              <>
+                <svg className="w-5 h-5" fill="currentColor" viewBox="0 0 24 24">
+                  <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.41 0-8-3.59-8-8s3.59-8 8-8 8 3.59 8 8-3.59 8-8 8z" />
+                </svg>
+                <span>Masuk via My-SUKA SSO</span>
+              </>
+            )}
+          </button>
+        </div>
+
+        {/* Footer Info */}
+        <div className="mt-8 pt-6 border-t border-slate-100 text-center text-xs text-slate-400">
+          Terintegrasi dengan Layanan SSO Institusi My-SUKA v1.1.0
+        </div>
       </div>
     </div>
   );
