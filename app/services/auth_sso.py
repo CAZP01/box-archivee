@@ -32,8 +32,8 @@ def generate_pkce_pair() -> Tuple[str, str]:
 def create_local_jwt_session(user_id: str, role: str, mysuka_user_id: Optional[str] = None) -> str:
     """Menerbitkan access token JWT lokal Box Archive."""
     expire_minutes = getattr(settings, "JWT_ACCESS_TOKEN_EXPIRE_MINUTES", None) or getattr(settings, "ACCESS_TOKEN_EXPIRE_MINUTES", 60)
-    secret_key = getattr(settings, "JWT_SECRET_KEY", settings.SECRET_KEY)
-    algorithm = getattr(settings, "JWT_ALGORITHM", getattr(settings, "ALGORITHM", "HS256"))
+    secret_key = getattr(settings, "JWT_SECRET_KEY", None) or getattr(settings, "SECRET_KEY", "default_secret_key_change_me")
+    algorithm = getattr(settings, "JWT_ALGORITHM", None) or getattr(settings, "ALGORITHM", "HS256")
 
     now = datetime.now(timezone.utc)
     payload = {
@@ -141,8 +141,8 @@ def jit_provisioning_user(user_info: dict) -> Tuple[str, str]:
 
 async def get_current_user(token: str = Depends(oauth2_scheme)) -> Dict[str, Any]:
     """Mengambil payload JWT lokal pengguna terautentikasi."""
-    secret_key = getattr(settings, "JWT_SECRET_KEY", settings.SECRET_KEY)
-    algorithm = getattr(settings, "JWT_ALGORITHM", getattr(settings, "ALGORITHM", "HS256"))
+    secret_key = getattr(settings, "JWT_SECRET_KEY", None) or getattr(settings, "SECRET_KEY", "default_secret_key_change_me")
+    algorithm = getattr(settings, "JWT_ALGORITHM", None) or getattr(settings, "ALGORITHM", "HS256")
 
     try:
         payload = jwt.decode(token, secret_key, algorithms=[algorithm])
