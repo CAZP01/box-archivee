@@ -106,7 +106,7 @@ def jit_provisioning_user(user_info: dict) -> Tuple[str, str]:
 
     if role == "dosen":
         target_table = "dosen"
-        id_column = "nip"
+        id_column = "nidn"
         pk_column = "id_dosen"
         name_column = "nama_dosen"
     else:
