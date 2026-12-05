@@ -27,9 +27,6 @@ async def get_my_courses(
     tahun_ajaran: Optional[str] = Query(default=None, description="Filter semester akademik"),
     current_user: dict = Depends(get_current_user)
 ):
-    """
-    Mengambil mata kuliah aktif mahasiswa/dosen.
-    """
     user_id = current_user.get("sub")
     role = str(current_user.get("role", "mahasiswa")).lower()
 
@@ -38,30 +35,24 @@ async def get_my_courses(
     try:
         courses_list = []
 
-        # =====================================================================
-        # 1. ALUR DOSEN
-        # =====================================================================
+        # ALUR DOSEN
         if role == "dosen":
-            query = supabase.table("jadwal_kuliah") \
+            res = supabase.table("jadwal_kuliah") \
                 .select("""
-                    id_jadwal, 
-                    hari, 
-                    jam_mulai, 
-                    semester_akademik, 
+                    id_jadwal, hari, jam_mulai, semester_akademik, 
                     mata_kuliah (kode_matkul, nama_matkul, sks),
                     ruangan!id_ruangan (nama_ruangan)
                 """) \
-                .eq("id_dosen", user_id)
-
-            if tahun_ajaran:
-                query = query.eq("semester_akademik", tahun_ajaran)
-
-            res = query.execute()
+                .eq("id_dosen", user_id) \
+                .execute()
 
             for item in res.data:
+                sem_db = item.get("semester_akademik", "")
+                if tahun_ajaran and semester_mismatch(tahun_ajaran, sem_db):
+                    continue
+
                 matkul = item.get("mata_kuliah") or {}
                 ruangan = item.get("ruangan") or {}
-                
                 courses_list.append(CourseItem(
                     jadwal_id=str(item["id_jadwal"]),
                     kode_matkul=matkul.get("kode_matkul", "-"),
@@ -70,21 +61,16 @@ async def get_my_courses(
                     hari=item.get("hari"),
                     jam=item.get("jam_mulai"),
                     ruang=ruangan.get("nama_ruangan", "-"),
-                    tahun_ajaran=item.get("semester_akademik")
+                    tahun_ajaran=sem_db
                 ))
 
-        # =====================================================================
-        # 2. ALUR MAHASISWA
-        # =====================================================================
+        # ALUR MAHASISWA
         else:
             res = supabase.table("peserta_kelas") \
                 .select("""
                     id_jadwal,
                     jadwal_kuliah!inner (
-                        id_jadwal,
-                        hari,
-                        jam_mulai,
-                        semester_akademik,
+                        id_jadwal, hari, jam_mulai, semester_akademik,
                         mata_kuliah (kode_matkul, nama_matkul, sks),
                         dosen!id_dosen (nama_dosen),
                         ruangan!id_ruangan (nama_ruangan)
@@ -93,6 +79,8 @@ async def get_my_courses(
                 .eq("id_mahasiswa", user_id) \
                 .execute()
 
+            logger.info(f"[Courses API] Mahasiswa raw rows: {len(res.data)}")
+
             for row in res.data:
                 jadwal = row.get("jadwal_kuliah") or {}
                 if not jadwal:
@@ -100,6 +88,7 @@ async def get_my_courses(
 
                 sem_db = str(jadwal.get("semester_akademik", ""))
 
+                # Pencocokan semester fleksibel
                 if tahun_ajaran and semester_mismatch(tahun_ajaran, sem_db):
                     continue
 
@@ -130,8 +119,9 @@ async def get_my_courses(
 
 
 def semester_mismatch(target: str, actual: str) -> bool:
+    """Mengabaikan perbedaan simbol seperti '-' vs '/' atau spasi."""
     if not target or not actual:
         return False
-    t_clean = target.replace("-", "").replace("/", "").strip()
-    a_clean = actual.replace("-", "").replace("/", "").strip()
-    return t_clean not in a_clean and a_clean not in t_clean
+    t_clean = target.replace("-", "").replace("/", "").strip().lower()
+    a_clean = actual.replace("-", "").replace("/", "").strip().lower()
+    return (t_clean not in a_clean) and (a_clean not in t_clean)
