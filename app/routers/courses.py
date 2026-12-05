@@ -20,34 +20,26 @@ class CourseItem(BaseModel):
     jam: Optional[str] = "-"
     ruang: Optional[str] = "-"
     dosen_nama: Optional[str] = None
-    tahun_ajaran: Optional[str] = "-"
+    tahun_ajaran: Optional[str] = "2026-2027"
 
 @router.get("/my-courses", response_model=List[CourseItem])
 async def get_my_courses(
-    tahun_ajaran: Optional[str] = Query(default=None, description="Filter semester akademik (Bypassed)"),
+    tahun_ajaran: Optional[str] = Query(default=None, description="Filter semester akademik"),
     current_user: dict = Depends(get_current_user)
 ):
-    """
-    Mengambil seluruh mata kuliah aktif mahasiswa/dosen tanpa memfilter tahun_ajaran.
-    """
     user_id = current_user.get("sub")
     role = str(current_user.get("role", "mahasiswa")).lower()
 
-    logger.info(f"[Courses API] Fetching ALL courses for user_id: {user_id} | role: {role}")
+    logger.info(f"[Courses API] Fetching for user_id: {user_id} | role: {role} | filter: {tahun_ajaran}")
 
     try:
         courses_list = []
 
-        # =====================================================================
-        # 1. ALUR DOSEN
-        # =====================================================================
+        # ALUR DOSEN
         if role == "dosen":
             res = supabase.table("jadwal_kuliah") \
                 .select("""
-                    id_jadwal, 
-                    hari, 
-                    jam_mulai, 
-                    semester_akademik, 
+                    id_jadwal, hari, jam_mulai, semester_akademik, 
                     mata_kuliah (kode_matkul, nama_matkul, sks),
                     ruangan!id_ruangan (nama_ruangan)
                 """) \
@@ -55,6 +47,10 @@ async def get_my_courses(
                 .execute()
 
             for item in res.data:
+                sem_db = item.get("semester_akademik", "")
+                if tahun_ajaran and semester_mismatch(tahun_ajaran, sem_db):
+                    continue
+
                 matkul = item.get("mata_kuliah") or {}
                 ruangan = item.get("ruangan") or {}
                 courses_list.append(CourseItem(
@@ -65,43 +61,37 @@ async def get_my_courses(
                     hari=item.get("hari"),
                     jam=item.get("jam_mulai"),
                     ruang=ruangan.get("nama_ruangan", "-"),
-                    tahun_ajaran=str(item.get("semester_akademik", "-"))
+                    tahun_ajaran=sem_db
                 ))
 
-        # =====================================================================
-        # 2. ALUR MAHASISWA
-        # =====================================================================
+        # ALUR MAHASISWA
         else:
-            # Step A: Ambil semua id_jadwal milik mahasiswa dari peserta_kelas
-            peserta_res = supabase.table("peserta_kelas") \
-                .select("id_jadwal") \
+            res = supabase.table("peserta_kelas") \
+                .select("""
+                    id_jadwal,
+                    jadwal_kuliah!inner (
+                        id_jadwal, hari, jam_mulai, semester_akademik,
+                        mata_kuliah (kode_matkul, nama_matkul, sks),
+                        dosen!id_dosen (nama_dosen),
+                        ruangan!id_ruangan (nama_ruangan)
+                    )
+                """) \
                 .eq("id_mahasiswa", user_id) \
                 .execute()
 
-            logger.info(f"[Courses API] Peserta kelas rows: {len(peserta_res.data)}")
+            logger.info(f"[Courses API] Mahasiswa raw rows: {len(res.data)}")
 
-            if not peserta_res.data:
-                return []
+            for row in res.data:
+                jadwal = row.get("jadwal_kuliah") or {}
+                if not jadwal:
+                    continue
 
-            jadwal_ids = [row["id_jadwal"] for row in peserta_res.data if row.get("id_jadwal")]
+                sem_db = str(jadwal.get("semester_akademik", ""))
 
-            # Step B: Query detail jadwal_kuliah tanpa filter semester_akademik
-            jadwal_res = supabase.table("jadwal_kuliah") \
-                .select("""
-                    id_jadwal,
-                    hari,
-                    jam_mulai,
-                    semester_akademik,
-                    mata_kuliah (kode_matkul, nama_matkul, sks),
-                    dosen!id_dosen (nama_dosen),
-                    ruangan!id_ruangan (nama_ruangan)
-                """) \
-                .in_("id_jadwal", jadwal_ids) \
-                .execute()
+                # Pencocokan semester fleksibel
+                if tahun_ajaran and semester_mismatch(tahun_ajaran, sem_db):
+                    continue
 
-            logger.info(f"[Courses API] Jadwal details rows: {len(jadwal_res.data)}")
-
-            for jadwal in jadwal_res.data:
                 matkul = jadwal.get("mata_kuliah") or {}
                 dosen = jadwal.get("dosen") or {}
                 ruangan = jadwal.get("ruangan") or {}
@@ -115,15 +105,23 @@ async def get_my_courses(
                     jam=jadwal.get("jam_mulai"),
                     ruang=ruangan.get("nama_ruangan", "-"),
                     dosen_nama=dosen.get("nama_dosen", "Dosen Pengampu"),
-                    tahun_ajaran=str(jadwal.get("semester_akademik", "-"))
+                    tahun_ajaran=sem_db
                 ))
 
-        logger.info(f"[Courses API] Returning {len(courses_list)} items")
         return courses_list
 
     except Exception as e:
         logger.error(f"[Courses API] Error fetching courses: {str(e)}", exc_info=True)
         raise HTTPException(
             status_code=500, 
-            detail=f"Gagal mengambil data mata kuliah: {str(e)}"
+            detail=f"Gagal memfilter data mata kuliah: {str(e)}"
         )
+
+
+def semester_mismatch(target: str, actual: str) -> bool:
+    """Mengabaikan perbedaan simbol seperti '-' vs '/' atau spasi."""
+    if not target or not actual:
+        return False
+    t_clean = target.replace("-", "").replace("/", "").strip().lower()
+    a_clean = actual.replace("-", "").replace("/", "").strip().lower()
+    return (t_clean not in a_clean) and (a_clean not in t_clean)
