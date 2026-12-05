@@ -171,8 +171,8 @@ async def debug_sso_insert():
             "mysuka_sub": test_sub,
             "identifier": "2310605001",
             "role": "mahasiswa",
-            "email": "test@student.uin-suka.ac.id",
-            "nama": "Tes Penulisan Supabase",
+            "email": "2310605001@student.uin-suka.ac.id",
+            "nama": "Aisyah Ayudia Inara",
             "last_login": datetime.now(timezone.utc).isoformat()
         }, on_conflict="mysuka_sub").execute()
         
