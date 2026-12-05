@@ -8,6 +8,7 @@ class Settings(BaseSettings):
 
     SUPABASE_URL: str = os.getenv("SUPABASE_URL", "https://hnwupyramsxrtpmdqhqw.supabase.co")
     SUPABASE_KEY: str = os.getenv("SUPABASE_KEY", "sb_publishable_HRk5B1BNwVgD_uk6IXVW7g_1MCQhInT")
+    SUPABASE_SERVICE_ROLE_KEY: Optional[str] = None
 
     # My-SUKA SSO Central Config
     MYSUKA_ISSUER: str = os.getenv("MYSUKA_ISSUER", "https://mysuka.web.id")
