@@ -10,6 +10,7 @@ from app.config import settings
 import logging
 from datetime import datetime, timedelta, timezone
 from supabase import create_client
+from typing import Tuple
 
 logger = logging.getLogger("uvicorn.error")
 
@@ -75,16 +76,10 @@ async def verify_mysuka_token(token: str) -> Dict[str, Any]:
     except Exception as e:
         raise HTTPException(status_code=401, detail=f"Token SSO tidak valid: {str(e)}")
 
-from datetime import datetime, timezone
-from typing import Tuple
-import logging
-
-logger = logging.getLogger("uvicorn.error")
-
 def jit_provisioning_user(user_info: dict) -> Tuple[str, str]:
     """
     1. Simpan/update payload mentah ke tabel sso_users.
-    2. Cocokkan identifier (NIM/NIP) ke tabel master (mahasiswa/dosen) menggunakan nama kolom spesifik.
+    2. Cocokkan identifier (NIM/NIP) ke tabel master (mahasiswa/dosen) menggunakan id_mahasiswa / id_dosen.
     3. Kembalikan tuple (internal_user_id, display_nama).
     """
     mysuka_sub = str(user_info.get("sub", ""))
@@ -111,31 +106,33 @@ def jit_provisioning_user(user_info: dict) -> Tuple[str, str]:
 
     if role == "dosen":
         target_table = "dosen"
-        id_column = "nidn"
+        id_column = "nip"
+        pk_column = "id_dosen"
         name_column = "nama_dosen"
     else:
         target_table = "mahasiswa"
         id_column = "nim"
+        pk_column = "id_mahasiswa"
         name_column = "nama_mahasiswa"
 
     try:
         match_res = supabase.table(target_table)\
-            .select(f"user_id, {name_column}, mysuka_user_id")\
+            .select(f"{pk_column}, {name_column}, mysuka_user_id")\
             .eq(id_column, identifier)\
             .execute()
 
         if match_res.data and len(match_res.data) > 0:
             record = match_res.data[0]
-            internal_user_id = str(record["user_id"])
+            internal_user_id = str(record[pk_column])
             display_nama = record.get(name_column) or nama_input
 
             if not record.get("mysuka_user_id"):
                 supabase.table(target_table)\
                     .update({"mysuka_user_id": mysuka_sub})\
-                    .eq("user_id", internal_user_id)\
+                    .eq(pk_column, internal_user_id)\
                     .execute()
 
-            logger.info(f"[SSO Sync] User terhubung via {id_column} {identifier} -> DB ID: {internal_user_id}")
+            logger.info(f"[SSO Sync] User terhubung via {id_column} {identifier} -> DB ID ({pk_column}): {internal_user_id}")
             return internal_user_id, display_nama
 
     except Exception as search_err:
@@ -148,9 +145,14 @@ def jit_provisioning_user(user_info: dict) -> Tuple[str, str]:
             "mysuka_user_id": mysuka_sub,
             id_column: identifier
         }
+
+        if role != "dosen":
+            angkatan_extracted = "20" + identifier[:2] if len(identifier) >= 2 and identifier[:2].isdigit() else str(datetime.now(timezone.utc).year)
+            new_payload["angkatan"] = angkatan_extracted
+
         insert_res = supabase.table(target_table).insert(new_payload).execute()
         new_record = insert_res.data[0]
-        return str(new_record["user_id"]), nama_input
+        return str(new_record[pk_column]), nama_input
     except Exception as insert_err:
         logger.error(f"[SSO Sync] Gagal membuat user baru: {insert_err}")
         return mysuka_sub, nama_input
