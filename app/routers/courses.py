@@ -43,17 +43,25 @@ async def get_my_courses(
         # =====================================================================
         if role == "dosen":
             query = supabase.table("jadwal_kuliah") \
-                .select("id_jadwal, hari, jam_mulai, ruang, semester_akademik, mata_kuliah(kode_matkul, nama_matkul, sks)") \
+                .select("""
+                    id_jadwal, 
+                    hari, 
+                    jam_mulai, 
+                    semester_akademik, 
+                    mata_kuliah (kode_matkul, nama_matkul, sks),
+                    ruangan!id_ruangan (nama_ruangan)
+                """) \
                 .eq("id_dosen", user_id)
 
             if tahun_ajaran:
                 query = query.eq("semester_akademik", tahun_ajaran)
 
             res = query.execute()
-            logger.info(f"[Courses API] Dosen raw rows found: {len(res.data)}")
 
             for item in res.data:
                 matkul = item.get("mata_kuliah") or {}
+                ruangan = item.get("ruangan") or {}
+                
                 courses_list.append(CourseItem(
                     jadwal_id=str(item["id_jadwal"]),
                     kode_matkul=matkul.get("kode_matkul", "-"),
@@ -61,7 +69,7 @@ async def get_my_courses(
                     sks=matkul.get("sks", 0),
                     hari=item.get("hari"),
                     jam=item.get("jam_mulai"),
-                    ruang=item.get("ruang"),
+                    ruang=ruangan.get("nama_ruangan", "-"),
                     tahun_ajaran=item.get("semester_akademik")
                 ))
 
@@ -69,7 +77,6 @@ async def get_my_courses(
         # 2. ALUR MAHASISWA
         # =====================================================================
         else:
-            # Query peserta_kelas berdasarkan id_mahasiswa
             res = supabase.table("peserta_kelas") \
                 .select("""
                     id_jadwal,
@@ -77,16 +84,14 @@ async def get_my_courses(
                         id_jadwal,
                         hari,
                         jam_mulai,
-                        ruang,
                         semester_akademik,
                         mata_kuliah (kode_matkul, nama_matkul, sks),
-                        dosen!id_dosen (nama_dosen)
+                        dosen!id_dosen (nama_dosen),
+                        ruangan!id_ruangan (nama_ruangan)
                     )
                 """) \
                 .eq("id_mahasiswa", user_id) \
                 .execute()
-
-            logger.info(f"[Courses API] Mahasiswa raw rows found: {len(res.data)}")
 
             for row in res.data:
                 jadwal = row.get("jadwal_kuliah") or {}
@@ -95,12 +100,12 @@ async def get_my_courses(
 
                 sem_db = str(jadwal.get("semester_akademik", ""))
 
-                # Filter tahun_ajaran di level Python jika parameter dikirim
                 if tahun_ajaran and semester_mismatch(tahun_ajaran, sem_db):
                     continue
 
                 matkul = jadwal.get("mata_kuliah") or {}
                 dosen = jadwal.get("dosen") or {}
+                ruangan = jadwal.get("ruangan") or {}
 
                 courses_list.append(CourseItem(
                     jadwal_id=str(jadwal.get("id_jadwal", "")),
@@ -109,7 +114,7 @@ async def get_my_courses(
                     sks=matkul.get("sks", 0),
                     hari=jadwal.get("hari"),
                     jam=jadwal.get("jam_mulai"),
-                    ruang=jadwal.get("ruang"),
+                    ruang=ruangan.get("nama_ruangan", "-"),
                     dosen_nama=dosen.get("nama_dosen", "Dosen Pengampu"),
                     tahun_ajaran=sem_db
                 ))
@@ -125,7 +130,6 @@ async def get_my_courses(
 
 
 def semester_mismatch(target: str, actual: str) -> bool:
-    """Helper pencocokan toleran untuk variasi penulisan semester (misal: '2026-2027' vs '2026/2027')."""
     if not target or not actual:
         return False
     t_clean = target.replace("-", "").replace("/", "").strip()
