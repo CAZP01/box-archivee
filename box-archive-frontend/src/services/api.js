@@ -1,64 +1,81 @@
-const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL || "https://box-archivee-875j.vercel.app").replace(/\/$/, "");
+// src/services/api.js
 
+// Export API_BASE_URL agar dapat diimpor langsung oleh komponen atau custom hooks
+export const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL || "https://box-archivee-875j.vercel.app").replace(/\/$/, "");
+
+const getAuthHeaders = (isFormData = false) => {
+  const token = localStorage.getItem("access_token");
+  const headers = {};
+
+  if (!isFormData) {
+    headers["Content-Type"] = "application/json";
+  }
+  if (token) {
+    headers["Authorization"] = `Bearer ${token}`;
+  }
+
+  return headers;
+};
+
+// ==========================================
+// 1. AUTH SERVICE (SSO & MOCK LOGIN)
+// ==========================================
 export const authService = {
-    async getSSOLaunchUrl() {
-        try {
-        const response = await fetch(`${API_BASE_URL}/api/v1/auth/sso/launch`, {
-            method: "GET",
-            headers: {
-            "Accept": "application/json",
-            "Content-Type": "application/json",
-            },
-        });
-
-        if (!response.ok) {
-            const errorData = await response.json().catch(() => ({}));
-            throw new Error(errorData.detail || `HTTP Error ${response.status}`);
-        }
-
-        return await response.json();
-        } catch (err) {
-        console.error("SSO Launch Fetch Error:", err);
-        throw new Error(
-            "Gagal terhubung ke backend FastAPI. Pastikan server online dan CORS diizinkan."
-        );
-        }
-    },
-
-    async exchangeCode(code, state) {
-        const response = await fetch(`${API_BASE_URL}/api/v1/auth/sso/exchange`, {
-        method: "POST",
+  async getSSOLaunchUrl() {
+    try {
+      const response = await fetch(`${API_BASE_URL}/api/v1/auth/sso/launch`, {
+        method: "GET",
         headers: {
-            "Content-Type": "application/json",
+          "Accept": "application/json",
+          "Content-Type": "application/json",
         },
-        body: JSON.stringify({ code, state }),
-        });
+      });
 
-        if (!response.ok) {
+      if (!response.ok) {
         const errorData = await response.json().catch(() => ({}));
-        const detailMsg = typeof errorData.detail === "string" 
-            ? errorData.detail 
-            : "Gagal memproses penukaran token otentikasi.";
-        throw new Error(detailMsg);
-        }
+        throw new Error(errorData.detail || `HTTP Error ${response.status}`);
+      }
 
-        const data = await response.json();
+      return await response.json();
+    } catch (err) {
+      console.error("SSO Launch Fetch Error:", err);
+      throw new Error("Gagal terhubung ke backend FastAPI. Pastikan server online dan CORS diizinkan.");
+    }
+  },
 
-        // Simpan credential lokal ke localStorage
-        localStorage.setItem("access_token", data.access_token);
-        localStorage.setItem("user_role", data.role);
-        localStorage.setItem("mysuka_user_id", data.mysuka_user_id);
-        if (data.auth_source) localStorage.setItem("auth_source", data.auth_source);
+  async exchangeCode(code, state) {
+    const response = await fetch(`${API_BASE_URL}/api/v1/auth/sso/exchange`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ code, state }),
+    });
 
-        return data;
-    },
+    if (!response.ok) {
+      const errorData = await response.json().catch(() => ({}));
+      const detailMsg = typeof errorData.detail === "string" 
+        ? errorData.detail 
+        : "Gagal memproses penukaran token otentikasi.";
+      throw new Error(detailMsg);
+    }
+
+    const data = await response.json();
+    localStorage.setItem("access_token", data.access_token);
+    localStorage.setItem("user_role", data.role);
+    localStorage.setItem("mysuka_user_id", data.mysuka_user_id);
+    if (data.name || data.nama) {
+      localStorage.setItem("user_name", data.name || data.nama);
+    }
+    if (data.auth_source) {
+      localStorage.setItem("auth_source", data.auth_source);
+    }
+
+    return data;
+  },
 
   async mockLogin(role = "mahasiswa", identifier = "2310605001", name = "Aisyah Ayudia Inara") {
     const response = await fetch(`${API_BASE_URL}/api/v1/auth/sso/mock-login`, {
       method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-      },
+      headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         role,
         identifier,
@@ -68,12 +85,10 @@ export const authService = {
     });
 
     if (!response.ok) {
-      // Ambil detail error dari FastAPI backend
       const errorData = await response.json().catch(() => ({}));
       const detailMsg = typeof errorData.detail === "string" 
         ? errorData.detail 
         : JSON.stringify(errorData.detail || "HTTP Error " + response.status);
-      
       throw new Error(`Mock Login Gagal: ${detailMsg}`);
     }
 
@@ -81,41 +96,110 @@ export const authService = {
     localStorage.setItem("access_token", data.access_token);
     localStorage.setItem("user_role", data.role);
     localStorage.setItem("mysuka_user_id", data.mysuka_user_id);
+    localStorage.setItem("user_name", data.name || name);
+    if (data.auth_source) {
+      localStorage.setItem("auth_source", data.auth_source);
+    }
     
     return data;
   },
 
-    logout() {
-        localStorage.removeItem("access_token");
-        localStorage.removeItem("user_role");
-        localStorage.removeItem("mysuka_user_id");
-        localStorage.removeItem("auth_source");
-        sessionStorage.removeItem("sso_state");
-    },
+  logout() {
+    localStorage.removeItem("access_token");
+    localStorage.removeItem("user_role");
+    localStorage.removeItem("mysuka_user_id");
+    localStorage.removeItem("auth_source");
+    localStorage.removeItem("user_name");
+    sessionStorage.removeItem("sso_state");
+  },
 
-    isAuthenticated() {
-        return Boolean(localStorage.getItem("access_token"));
-    },
+  isAuthenticated() {
+    return Boolean(localStorage.getItem("access_token"));
+  },
 };
 
+// ==========================================
+// 2. COURSE SERVICE
+// ==========================================
 export const courseService = {
   async getMyCourses(tahunAjaran = "2026-2027") {
-    const token = localStorage.getItem("access_token");
-    
-    // Kirim query parameter ?tahun_ajaran=2026
     const url = `${API_BASE_URL}/api/v1/courses/my-courses?tahun_ajaran=${encodeURIComponent(tahunAjaran)}`;
     
     const response = await fetch(url, {
       method: "GET",
-      headers: {
-        "Content-Type": "application/json",
-        "Authorization": `Bearer ${token}`,
-      },
+      headers: getAuthHeaders(),
     });
 
     if (!response.ok) {
       const errorData = await response.json().catch(() => ({}));
       throw new Error(errorData.detail || "Gagal mengambil data mata kuliah.");
+    }
+
+    return await response.json();
+  },
+};
+
+// ==========================================
+// 3. MEETING SERVICE
+// ==========================================
+export const meetingService = {
+  async getMeetingsBySchedule(idJadwal) {
+    const response = await fetch(`${API_BASE_URL}/api/v1/meetings/schedule/${idJadwal}`, {
+      method: "GET",
+      headers: getAuthHeaders(),
+    });
+
+    if (!response.ok) {
+      const errorData = await response.json().catch(() => ({}));
+      throw new Error(errorData.detail || "Gagal mengambil daftar pertemuan perkuliahan.");
+    }
+
+    return await response.json();
+  },
+};
+
+// ==========================================
+// 4. ARCHIVE SERVICE (UPLOAD, POLLING, DETAIL)
+// ==========================================
+export const archiveService = {
+  async uploadAudio(formData) {
+    const response = await fetch(`${API_BASE_URL}/api/v1/archives/process-ephemeral`, {
+      method: "POST",
+      headers: getAuthHeaders(true), // isFormData=true agar browser otomatis membuat multipart boundary
+      body: formData,
+    });
+
+    if (!response.ok) {
+      const errorData = await response.json().catch(() => ({}));
+      throw new Error(errorData.detail || "Gagal mengunggah berkas audio.");
+    }
+
+    return await response.json();
+  },
+
+  async getStatus(archiveId) {
+    const response = await fetch(`${API_BASE_URL}/api/v1/archives/status/${archiveId}`, {
+      method: "GET",
+      headers: getAuthHeaders(),
+    });
+
+    if (!response.ok) {
+      const errorData = await response.json().catch(() => ({}));
+      throw new Error(errorData.detail || "Gagal mengecek status pemrosesan arsip.");
+    }
+
+    return await response.json();
+  },
+
+  async getByMeeting(idPertemuan) {
+    const response = await fetch(`${API_BASE_URL}/api/v1/archives/meeting/${idPertemuan}`, {
+      method: "GET",
+      headers: getAuthHeaders(),
+    });
+
+    if (!response.ok) {
+      const errorData = await response.json().catch(() => ({}));
+      throw new Error(errorData.detail || "Belum ada arsip transkrip untuk pertemuan ini.");
     }
 
     return await response.json();

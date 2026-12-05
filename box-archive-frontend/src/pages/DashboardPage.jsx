@@ -1,42 +1,145 @@
-import React from 'react';
-import { useAuth } from '../context/AuthContext';
-import { BookOpen, ArrowLeft, LogOut } from 'lucide-react';
+import React, { useState, useEffect } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { BookOpen, Loader2, AlertCircle, RefreshCw, User, MapPin } from 'lucide-react';
+import { courseService } from '../services/api';
 
-export default function DashboardPage() {
-  const { user, authSource, logoutLocal } = useAuth();
+export default function DashboardPage({ user }) {
+  const navigate = useNavigate();
+  const [courses, setCourses] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
+
+  const fetchCourses = async () => {
+    try {
+      setLoading(true);
+      setError(null);
+      const data = await courseService.getMyCourses();
+      setCourses(data);
+    } catch (err) {
+      console.error("[Dashboard] Error fetching courses:", err);
+      setError(err.message || 'Gagal memuat daftar mata kuliah dari backend.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    fetchCourses();
+  }, []);
+
+  if (loading) {
+    return (
+      <div className="flex flex-col items-center justify-center py-20 text-gray-500 space-y-3">
+        <Loader2 className="w-8 h-8 animate-spin text-blue-600" />
+        <p className="text-sm font-medium">Memuat data mata kuliah dari server...</p>
+      </div>
+    );
+  }
+
+  if (error) {
+    return (
+      <div className="bg-red-50 border border-red-200 text-red-800 p-6 rounded-xl space-y-3 max-w-lg mx-auto my-10">
+        <div className="flex items-center gap-2 font-semibold text-sm">
+          <AlertCircle className="w-5 h-5 text-red-600 shrink-0" />
+          <span>Gagal Memuat Data</span>
+        </div>
+        <p className="text-xs text-red-700">{error}</p>
+        <button
+          onClick={fetchCourses}
+          className="inline-flex items-center gap-2 text-xs bg-red-600 hover:bg-red-700 text-white font-medium px-4 py-2 rounded-lg transition shadow-sm"
+        >
+          <RefreshCw size={14} /> Coba Lagi
+        </button>
+      </div>
+    );
+  }
 
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100">
-      <nav className="bg-slate-900 border-b border-slate-800 px-6 py-4 flex items-center justify-between">
-        <div className="flex items-center gap-3">
-          <BookOpen className="w-6 h-6 text-sky-400" />
-          <span className="font-bold text-lg">Box Archive</span>
+    <div className="space-y-6">
+      <div className="flex items-center justify-between border-b border-gray-200 pb-4">
+        <div>
+          <h2 className="text-2xl font-bold text-gray-900">Daftar Mata Kuliah</h2>
+          <p className="text-sm text-gray-500">
+            Sesi perkuliahan aktif untuk <strong className="text-gray-700">{user?.name || 'Pengguna'}</strong>
+          </p>
         </div>
-        {authSource === 'mysuka' ? (
-          <a
-            href="https://mysuka.web.id/dashboard"
-            className="px-4 py-2 bg-sky-500/10 hover:bg-sky-500/20 text-sky-400 border border-sky-500/30 rounded-xl text-sm font-medium flex items-center gap-2"
-          >
-            <ArrowLeft className="w-4 h-4" />
-            Kembali ke My-SUKA
-          </a>
-        ) : (
-          <button
-            onClick={logoutLocal}
-            className="px-4 py-2 bg-rose-500/10 hover:bg-rose-500/20 text-rose-400 border border-rose-500/30 rounded-xl text-sm font-medium flex items-center gap-2"
-          >
-            <LogOut className="w-4 h-4" />
-            Logout Lokal
-          </button>
-        )}
-      </nav>
+        <button
+          onClick={fetchCourses}
+          className="p-2 text-gray-500 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition"
+          title="Refresh Data"
+        >
+          <RefreshCw size={18} />
+        </button>
+      </div>
 
-      <main className="max-w-5xl mx-auto px-6 py-8">
-        <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6 mb-6">
-          <h2 className="text-xl font-bold">Dashboard Mahasiswa</h2>
-          <p className="text-slate-400 text-sm mt-1">User ID: {user?.id} | Auth: {authSource}</p>
+      {courses.length === 0 ? (
+        <div className="bg-white p-10 rounded-xl border border-gray-200 text-center space-y-2">
+          <BookOpen className="w-12 h-12 text-gray-300 mx-auto" />
+          <h3 className="text-base font-semibold text-gray-700">Tidak ada mata kuliah</h3>
+          <p className="text-xs text-gray-500 max-w-sm mx-auto">
+            Belum ada jadwal perkuliahan yang terdaftar untuk akun ini di Supabase.
+          </p>
         </div>
-      </main>
+      ) : (
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+          {courses.map((c, index) => {
+            // Pemetaan kunci presisi sesuai JSON backend:
+            const idJadwal = c.jadwal_id || c.id_jadwal || c.id;
+            const kodeMk = c.kode_matkul || c.kode_mk || 'INF-MK';
+            const namaMatkul = c.nama_matkul || 'Mata Kuliah';
+            const dosenNama = c.dosen_nama || 'Dosen Pengampu';
+            const ruangKelas = c.ruang || 'Ruang Sesuai Jadwal';
+            const infoJadwal = c.hari && c.jam ? `${c.hari}, ${c.jam}` : 'Jadwal Terjadwal';
+
+            return (
+              <div
+                key={idJadwal || `course-${index}`}
+                onClick={() => {
+                  if (!idJadwal) {
+                    alert("ID Jadwal tidak ditemukan!");
+                    return;
+                  }
+                  navigate(`/archive/course/${idJadwal}`, { state: { courseData: c } });
+                }}
+                className="bg-white p-5 rounded-xl border border-gray-200 hover:border-blue-500 hover:shadow-md cursor-pointer transition flex flex-col justify-between space-y-4 group"
+              >
+                <div className="space-y-3">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-semibold px-2.5 py-1 bg-blue-50 text-blue-700 rounded-md group-hover:bg-blue-600 group-hover:text-white transition">
+                      {kodeMk} ({c.sks} SKS)
+                    </span>
+                    {idJadwal && (
+                      <span className="text-xs text-gray-400 font-mono">ID: {String(idJadwal).substring(0, 8)}...</span>
+                    )}
+                  </div>
+
+                  <h3 className="font-bold text-gray-900 text-lg leading-snug group-hover:text-blue-600 transition">
+                    {namaMatkul}
+                  </h3>
+
+                  <div className="space-y-1 text-xs text-gray-600 pt-1">
+                    <div className="flex items-center gap-1.5">
+                      <User size={13} className="text-gray-400 shrink-0" />
+                      <span className="truncate">{dosenNama}</span>
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      <MapPin size={13} className="text-gray-400 shrink-0" />
+                      <span className="truncate">{ruangKelas}</span>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="pt-3 border-t border-gray-100 flex items-center justify-between text-xs text-gray-500">
+                  <span>{infoJadwal}</span>
+                  <span className="text-blue-600 font-medium group-hover:translate-x-1 transition-transform inline-block">
+                    Lihat Pertemuan &rarr;
+                  </span>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
     </div>
   );
 }

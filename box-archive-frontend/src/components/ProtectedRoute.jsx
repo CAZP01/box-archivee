@@ -1,36 +1,23 @@
-import React from "react";
-import { Navigate, Outlet } from "react-router-dom";
-import { authService } from "../services/api";
+import React from 'react';
+import { Navigate } from 'react-router-dom';
+import { Loader2 } from 'lucide-react';
+import { useAuth } from '../context/AuthContext';
 
-export default function ProtectedRoute({ allowedRoles = [] }) {
-  const isAuth = authService.isAuthenticated();
-  const userRole = localStorage.getItem("user_role");
+export default function ProtectedRoute({ children }) {
+  const { isAuthenticated, loading } = useAuth();
 
-  // 1. Jika belum login, alihkan ke halaman login
-  if (!isAuth) {
-    return <Navigate to="/login" replace />;
-  }
-
-  // 2. Jika rute membutuhkan role tertentu dan role user tidak sesuai
-  if (allowedRoles.length > 0 && !allowedRoles.includes(userRole)) {
+  if (loading) {
     return (
-      <div className="min-h-screen bg-slate-50 flex items-center justify-center p-4 font-sans">
-        <div className="max-w-md w-full bg-white rounded-2xl shadow-lg p-6 text-center border border-slate-100">
-          <h2 className="text-xl font-bold text-slate-800 mb-2">Akses Ditolak</h2>
-          <p className="text-sm text-slate-500 mb-6">
-            Akun Anda ({userRole}) tidak memiliki izin untuk membuka halaman ini.
-          </p>
-          <button
-            onClick={() => window.history.back()}
-            className="px-4 py-2 bg-sky-600 hover:bg-sky-700 text-white rounded-lg text-sm font-semibold transition-all"
-          >
-            Kembali
-          </button>
-        </div>
+      <div className="flex flex-col items-center justify-center py-20 text-gray-500 space-y-3">
+        <Loader2 className="w-8 h-8 animate-spin text-blue-600" />
+        <p className="text-sm font-medium">Memverifikasi sesi autentikasi...</p>
       </div>
     );
   }
 
-  // 3. Jika lolos autentikasi & otorisasi, tampilkan rute anak / Outlet
-  return <Outlet />;
+  if (!isAuthenticated) {
+    return <Navigate to="/archive/login" replace />;
+  }
+
+  return children;
 }

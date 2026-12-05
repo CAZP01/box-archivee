@@ -1,11 +1,13 @@
 import React, { useEffect, useState, useRef } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { authService } from "../services/api";
+import { useAuth } from "../context/AuthContext";
 
 export default function SSOCallback() {
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
-  
+  const { saveSession } = useAuth();
+
   const [statusMessage, setStatusMessage] = useState("Memproses otentikasi My-SUKA SSO...");
   const [error, setError] = useState(null);
   
@@ -21,6 +23,14 @@ export default function SSOCallback() {
       const state = searchParams.get("state");
       const errorParam = searchParams.get("error");
       const errorDescription = searchParams.get("error_description");
+      const data = await authService.exchangeCode(code, state);
+      saveSession(
+        data.access_token, 
+        data.role, 
+        data.mysuka_user_id, 
+        data.auth_source,
+        data.name || data.nama
+      );
 
       // 1. Cek jika ada respons eror langsung dari IdP My-SUKA
       if (errorParam) {
@@ -54,7 +64,7 @@ export default function SSOCallback() {
         
         // Redireksi ke dashboard utama
         setTimeout(() => {
-          navigate("/dashboard", { replace: true });
+          navigate("/archive/dashboard", { replace: true });
         }, 800);
 
       } catch (err) {
