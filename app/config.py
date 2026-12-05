@@ -1,5 +1,6 @@
 import os
 from pydantic_settings import BaseSettings
+from typing import Optional
 
 class Settings(BaseSettings):
     PROJECT_NAME: str = "Box Archive Auth Service"
@@ -21,7 +22,15 @@ class Settings(BaseSettings):
     ALGORITHM: str = "HS256"
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 1440
 
+    class Settings(BaseSettings):
+        SUPABASE_URL: str
+        SUPABASE_KEY: str
+        SUPABASE_SERVICE_ROLE_KEY: Optional[str] = None
+        JWT_SECRET_KEY: str = "supersecretkey123"
+        JWT_ALGORITHM: str = "HS256"
+
     class Config:
         env_file = ".env"
+        extra = "ignore"
 
 settings = Settings()

@@ -5,11 +5,10 @@ from app.services.auth_sso import get_current_user
 from supabase import create_client
 from app.config import settings
 import logging
+from app.database import supabase
 
 logger = logging.getLogger("uvicorn.error")
 router = APIRouter(prefix="/api/v1/courses", tags=["Courses"])
-
-supabase = create_client(settings.SUPABASE_URL, settings.SUPABASE_KEY)
 
 class CourseItem(BaseModel):
     jadwal_id: str

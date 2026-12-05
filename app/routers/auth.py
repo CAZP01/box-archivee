@@ -3,10 +3,12 @@ import os
 import uuid
 import logging
 import httpx
+from datetime import datetime, timezone
 from fastapi import APIRouter, HTTPException, Depends, status
 from pydantic import BaseModel
 
 from app.config import settings
+from app.database import supabase
 from app.schemas.auth import (
     SSOLaunchResponse, 
     BackChannelLogoutPayload
@@ -18,9 +20,10 @@ from app.services.auth_sso import (
     create_local_jwt_session,
     get_current_user
 )
-import supabase
 
 router = APIRouter(prefix="/api/v1/auth", tags=["Authentication Gateway"])
+
+logger = logging.getLogger("uvicorn.error")
 
 class ExchangeCodeRequest(BaseModel):
     code: str
@@ -41,10 +44,6 @@ class TokenResponse(BaseModel):
     auth_source: str
     dashboard_redirect: str
 
-#==================================================================================================
-# --- Skema Request untuk Mock Login ---
-logger = logging.getLogger("uvicorn.error")
-
 @router.post("/sso/mock-login", response_model=TokenResponse)
 async def sso_mock_login(payload: MockLoginRequest):
     """
@@ -62,7 +61,6 @@ async def sso_mock_login(payload: MockLoginRequest):
         }
 
         internal_user_id, display_nama = jit_provisioning_user(user_info)
-
         access_token = create_local_jwt_session(user_id=internal_user_id, role=payload.role)
 
         return TokenResponse(
@@ -80,7 +78,6 @@ async def sso_mock_login(payload: MockLoginRequest):
             status_code=500,
             detail=f"Mock login error: {str(err)}"
         )
-#==================================================================================================
 
 @router.get("/sso/launch", response_model=SSOLaunchResponse)
 async def sso_launch():
@@ -128,7 +125,6 @@ async def sso_exchange_code(payload: ExchangeCodeRequest):
         user_info = user_res.json() if user_res.status_code == 200 else {}
 
     internal_user_id, display_nama = jit_provisioning_user(user_info)
-
     role = user_info.get("role", "mahasiswa")
     access_token = create_local_jwt_session(user_id=internal_user_id, role=role)
 
@@ -162,9 +158,6 @@ async def get_current_user_profile(current_user: dict = Depends(get_current_user
 @router.get("/debug-sso-insert")
 async def debug_sso_insert():
     """Endpoint sementara untuk tes koneksi & penulisan ke sso_users."""
-    import uuid
-    from datetime import datetime, timezone
-    
     test_sub = str(uuid.uuid4())
     try:
         res = supabase.table("sso_users").upsert({

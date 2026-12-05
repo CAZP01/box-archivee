@@ -11,10 +11,9 @@ import logging
 from datetime import datetime, timedelta, timezone
 from supabase import create_client
 from typing import Tuple
+from app.database import supabase
 
 logger = logging.getLogger("uvicorn.error")
-
-supabase = create_client(settings.SUPABASE_URL, settings.SUPABASE_KEY)
 
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/v1/auth/login")
 jwks_client = PyJWKClient(settings.MYSUKA_JWKS_URL)

@@ -53,7 +53,7 @@ export const authService = {
         return data;
     },
 
-  async mockLogin(role = "mahasiswa", identifier = "21106050001", name = "Mahasiswa Tester") {
+  async mockLogin(role = "mahasiswa", identifier = "2310605001", name = "Aisyah Ayudia Inara") {
     const response = await fetch(`${API_BASE_URL}/api/v1/auth/sso/mock-login`, {
       method: "POST",
       headers: {
