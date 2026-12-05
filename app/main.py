@@ -1,7 +1,7 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from app.config import settings
-from app.routers import auth, courses
+from app.routers import auth, courses, archives, meetings
 
 app = FastAPI(
     title=settings.PROJECT_NAME,
@@ -19,6 +19,8 @@ app.add_middleware(
 
 app.include_router(auth.router)
 app.include_router(courses.router)
+app.include_router(archives.router)
+app.include_router(meetings.router)
 
 @app.get("/", tags=["Health Check"])
 async def root():

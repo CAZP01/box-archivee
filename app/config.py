@@ -10,6 +10,8 @@ class Settings(BaseSettings):
     SUPABASE_KEY: str = os.getenv("SUPABASE_KEY", "sb_publishable_HRk5B1BNwVgD_uk6IXVW7g_1MCQhInT")
     SUPABASE_SERVICE_ROLE_KEY: Optional[str] = None
 
+    GROQ_API_KEY = os.getenv("GROQ_API_KEY", None)
+    
     # My-SUKA SSO Central Config
     MYSUKA_ISSUER: str = os.getenv("MYSUKA_ISSUER", "https://mysuka.web.id")
     MYSUKA_CLIENT_ID: str = os.getenv("MYSUKA_CLIENT_ID", "archive")
