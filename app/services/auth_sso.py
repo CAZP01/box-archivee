@@ -75,10 +75,16 @@ async def verify_mysuka_token(token: str) -> Dict[str, Any]:
     except Exception as e:
         raise HTTPException(status_code=401, detail=f"Token SSO tidak valid: {str(e)}")
 
+from datetime import datetime, timezone
+from typing import Tuple
+import logging
+
+logger = logging.getLogger("uvicorn.error")
+
 def jit_provisioning_user(user_info: dict) -> Tuple[str, str]:
     """
     1. Simpan/update payload mentah ke tabel sso_users.
-    2. Cocokkan identifier (NIM/NIP) ke tabel master (mahasiswa/dosen).
+    2. Cocokkan identifier (NIM/NIP) ke tabel master (mahasiswa/dosen) menggunakan nama kolom spesifik.
     3. Kembalikan tuple (internal_user_id, display_nama).
     """
     mysuka_sub = str(user_info.get("sub", ""))
@@ -89,63 +95,65 @@ def jit_provisioning_user(user_info: dict) -> Tuple[str, str]:
     )
     role = str(user_info.get("role", "mahasiswa")).lower()
     email = user_info.get("email", "")
-    nama = user_info.get("name") or user_info.get("nama") or "Pengguna Box Archive"
+    nama_input = user_info.get("name") or user_info.get("nama") or "Pengguna Box Archive"
 
     try:
-        sso_res = supabase.table("sso_users").upsert({
+        supabase.table("sso_users").upsert({
             "mysuka_sub": mysuka_sub,
             "identifier": identifier,
             "role": role,
             "email": email,
-            "nama": nama,
+            "nama": nama_input,
             "last_login": datetime.now(timezone.utc).isoformat()
         }, on_conflict="mysuka_sub").execute()
-        print(f"DEBUG [sso_users Result]: {sso_res.data}")
     except Exception as err:
-        print(f"ERROR [sso_users Upsert Failed]: {err}")
+        logger.warning(f"[SSO Sync] Gagal mencatat ke sso_users: {err}")
 
-    target_table = "dosen" if role == "dosen" else "mahasiswa"
-    id_column = "nip" if role == "dosen" else "nim"
+    if role == "dosen":
+        target_table = "dosen"
+        id_column = "nidn"
+        name_column = "nama_dosen"
+    else:
+        target_table = "mahasiswa"
+        id_column = "nim"
+        name_column = "nama_mahasiswa"
 
     try:
         match_res = supabase.table(target_table)\
-            .select("user_id, nama, mysuka_user_id")\
+            .select(f"user_id, {name_column}, mysuka_user_id")\
             .eq(id_column, identifier)\
             .execute()
-
-        print(f"DEBUG [{target_table} Match Result]: {match_res.data}")
 
         if match_res.data and len(match_res.data) > 0:
             record = match_res.data[0]
             internal_user_id = str(record["user_id"])
-            display_nama = record.get("nama") or nama
+            display_nama = record.get(name_column) or nama_input
 
             if not record.get("mysuka_user_id"):
-                upd_res = supabase.table(target_table)\
+                supabase.table(target_table)\
                     .update({"mysuka_user_id": mysuka_sub})\
                     .eq("user_id", internal_user_id)\
                     .execute()
-                print(f"DEBUG [{target_table} Linked mysuka_user_id]: {upd_res.data}")
 
+            logger.info(f"[SSO Sync] User terhubung via {id_column} {identifier} -> DB ID: {internal_user_id}")
             return internal_user_id, display_nama
 
     except Exception as search_err:
-        print(f"ERROR [{target_table} Lookup Failed]: {search_err}")
+        logger.warning(f"[SSO Sync] Gagal lookup {target_table}: {search_err}")
 
     try:
         new_payload = {
-            "nama": nama,
+            name_column: nama_input,
             "email": email,
             "mysuka_user_id": mysuka_sub,
             id_column: identifier
         }
         insert_res = supabase.table(target_table).insert(new_payload).execute()
-        print(f"DEBUG [New {target_table} Inserted]: {insert_res.data}")
         new_record = insert_res.data[0]
-        return str(new_record["user_id"]), nama
+        return str(new_record["user_id"]), nama_input
     except Exception as insert_err:
-        print(f"ERROR [Insert New {target_table} Failed]: {insert_err}")
-        return mysuka_sub, nama
+        logger.error(f"[SSO Sync] Gagal membuat user baru: {insert_err}")
+        return mysuka_sub, nama_input
 
 async def get_current_user(token: str = Depends(oauth2_scheme)) -> Dict[str, Any]:
     """Mengambil payload JWT lokal pengguna terautentikasi."""
