@@ -1,12 +1,10 @@
-# app/services/auth_sso.py
-
 import os
 import logging
 from typing import Any, Dict, Optional, Tuple
 from datetime import datetime, timedelta, timezone
 
 import jwt
-from fastapi import Depends, HTTPException, status
+from fastapi import Depends, HTTPException, status, Request
 from fastapi.security import OAuth2PasswordBearer
 
 from app.config import settings
@@ -25,7 +23,7 @@ from app.core.mysuka_sso import (
 
 logger = logging.getLogger("uvicorn.error")
 
-oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/v1/auth/sso/mock-login")
+oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/v1/auth/sso/mock-login", auto_error=False)
 
 try:
     sso_config = SsoConfig.from_env()
@@ -52,11 +50,11 @@ def create_local_jwt_session(
     """
     expire_minutes = (
         getattr(settings, "JWT_ACCESS_TOKEN_EXPIRE_MINUTES", None)
-        or getattr(settings, "ACCESS_TOKEN_EXPIRE_MINUTES", 480)
+        or getattr(settings, "ACCESS_TOKEN_EXPIRE_MINUTES", 1440)
     )
     secret_key = (
         getattr(settings, "JWT_SECRET_KEY", None)
-        or getattr(settings, "SECRET_KEY", "default_secret_key_change_me")
+        or getattr(settings, "SECRET_KEY", "box-archive-local-jwt-secret-key-32bits")
     )
     algorithm = (
         getattr(settings, "JWT_ALGORITHM", None)
@@ -86,7 +84,7 @@ def create_local_jwt_session(
 async def verify_mysuka_token(token: str) -> Claims:
     """
     Memvalidasi Handoff JWT RS256 dari My-SUKA menggunakan Verifier mysuka_sso.
-    Memeriksa kid, RS256, iss, aud, typ, sub UUID, exp (<= 60s), dan status active.
+    Memeriksa kid, RS256, iss, aud, typ, sub, exp (<= 60s), dan status active.
     """
     if not verifier:
         raise HTTPException(
@@ -114,29 +112,33 @@ async def verify_mysuka_token(token: str) -> Claims:
 def jit_provisioning_user(user_info: Any) -> Tuple[str, str]:
     """
     Just-In-Time (JIT) Provisioning Pengguna:
-    1. Simpan/update payload mentah ke tabel sso_users di Supabase.
-    2. Pencocokan NIM/NIP ke tabel master (mahasiswa/dosen) via id_mahasiswa / id_dosen.
-    3. Tautkan UUID mysuka_user_id ke record master.
+    1. Simpan/update snapshot mentah ke tabel sso_users di Supabase.
+    2. Pencocokan NIM/NIP ke tabel master (mahasiswa/dosen).
+    3. Tautkan mysuka_user_id ke record master.
     4. Kembalikan tuple (internal_user_id, display_nama).
     """
     if isinstance(user_info, Claims):
         mysuka_sub = user_info.sub
         profile = user_info.profile
+        role_claim = user_info.role
     elif isinstance(user_info, dict):
         mysuka_sub = str(user_info.get("sub", ""))
         profile = user_info.get("profile", user_info) if isinstance(user_info.get("profile"), dict) else user_info
+        role_claim = user_info.get("role")
     else:
         mysuka_sub = ""
         profile = {}
+        role_claim = None
 
     identifier = str(
         profile.get("nim_nip")
         or profile.get("identifier")
         or profile.get("nim")
         or profile.get("nip")
-        or ""
+        or profile.get("username")
+        or mysuka_sub
     )
-    role = str(profile.get("role") or user_info.get("role", "mahasiswa")).lower()
+    role = str(role_claim or profile.get("role") or "mahasiswa").lower()
     email = profile.get("email", "")
     nama_input = (
         profile.get("name")
@@ -183,7 +185,6 @@ def jit_provisioning_user(user_info: Any) -> Tuple[str, str]:
             internal_user_id = str(record[pk_column])
             display_nama = record.get(name_column) or nama_input
 
-            # Tautkan mysuka_user_id jika belum terhubung
             if not record.get("mysuka_user_id"):
                 supabase.table(target_table).update(
                     {"mysuka_user_id": mysuka_sub}
@@ -221,13 +222,26 @@ def jit_provisioning_user(user_info: Any) -> Tuple[str, str]:
         return mysuka_sub, nama_input
 
 
-async def get_current_user(token: str = Depends(oauth2_scheme)) -> Dict[str, Any]:
+async def get_current_user(
+    request: Request,
+    bearer_token: Optional[str] = Depends(oauth2_scheme)
+) -> Dict[str, Any]:
     """
-    Mengambil payload JWT lokal Box Archive dari request terautentikasi.
+    Mengambil payload JWT lokal Box Archive dari Authorization Header atau Cookie access_token.
     """
+    token = bearer_token
+    if not token:
+        token = request.cookies.get("access_token")
+
+    if not token:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Sesi tidak ditemukan. Silakan login terlebih dahulu.",
+        )
+
     secret_key = (
         getattr(settings, "JWT_SECRET_KEY", None)
-        or getattr(settings, "SECRET_KEY", "default_secret_key_change_me")
+        or getattr(settings, "SECRET_KEY", "box-archive-local-jwt-secret-key-32bits")
     )
     algorithm = (
         getattr(settings, "JWT_ALGORITHM", None)
@@ -237,8 +251,13 @@ async def get_current_user(token: str = Depends(oauth2_scheme)) -> Dict[str, Any
     try:
         payload = jwt.decode(token, secret_key, algorithms=[algorithm])
         return payload
+    except jwt.ExpiredSignatureError:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Sesi telah kedaluwarsa. Silakan login kembali.",
+        )
     except Exception:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Sesi lokal tidak valid atau telah kedaluwarsa.",
+            detail="Sesi lokal tidak valid.",
         )

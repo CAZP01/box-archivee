@@ -1,10 +1,13 @@
 import os
 import uuid
+import json
+import base64
 import logging
 from typing import Optional, Dict, Any
 from datetime import datetime, timezone
 
-from fastapi import APIRouter, HTTPException, Depends, status, Form, Request
+from fastapi import APIRouter, HTTPException, Depends, status, Form, Request, Response
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
 from app.config import settings
@@ -33,6 +36,10 @@ router = APIRouter(prefix="/api/v1/auth", tags=["Authentication Gateway"])
 
 logger = logging.getLogger("uvicorn.error")
 
+SUPERAPP_DASHBOARD_URL = getattr(settings, "MYSUKA_DASHBOARD_URL", "https://mysuka.web.id/archive/dashboard")
+PKCE_COOKIE_NAME = "__Secure-archive_sso_tx" if getattr(sso_config, "production", True) else "archive_sso_tx"
+
+
 class ExchangeCodeRequest(BaseModel):
     code: str
     code_verifier: str
@@ -55,11 +62,20 @@ class TokenResponse(BaseModel):
     auth_source: str
     dashboard_redirect: str
 
+
 @router.post("/sso/mock-login", response_model=TokenResponse)
 async def sso_mock_login(payload: MockLoginRequest):
     """
     [DEV ONLY] Bypass login My-SUKA dengan mencocokkan NIM/NIP ke DB Supabase.
+    Ditolak jika running di lingkungan production.
     """
+    is_production = getattr(settings, "ENV", "production").lower() == "production"
+    if is_production:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Mock login disabled in production environment."
+        )
+
     try:
         mock_sub = str(uuid.uuid5(uuid.NAMESPACE_DNS, f"mock-{payload.identifier}"))
         
@@ -81,15 +97,13 @@ async def sso_mock_login(payload: MockLoginRequest):
             auth_source="mock_dev"
         )
 
-        dashboard_url = getattr(settings, "MYSUKA_DASHBOARD_URL", "https://mysuka.web.id/dashboard")
-
         return TokenResponse(
             access_token=access_token,
             role=payload.role,
             mysuka_user_id=internal_user_id,
             user_name=display_nama,
             auth_source="mock_dev",
-            dashboard_redirect=dashboard_url
+            dashboard_redirect=SUPERAPP_DASHBOARD_URL
         )
 
     except Exception as err:
@@ -101,9 +115,10 @@ async def sso_mock_login(payload: MockLoginRequest):
 
 
 @router.get("/sso/launch", response_model=SSOLaunchResponse)
-async def sso_launch():
+async def sso_launch(response: Response):
     """
-    [PROD] Inisiasi SSO: Membuat state & PKCE S256 challenge, lalu mengembalikan Launch URL My-SUKA.
+    [PROD] Inisiasi SSO: Membuat state & PKCE S256 challenge, menyimpan transaksi ke Cookie HttpOnly,
+    lalu mengembalikan Launch URL My-SUKA.
     """
     if not sso_config:
         raise HTTPException(
@@ -113,6 +128,21 @@ async def sso_launch():
 
     try:
         tx = new_login_transaction(sso_config)
+
+        tx_payload = base64.urlsafe_b64encode(
+            json.dumps({"state": tx["state"], "verifier": tx["verifier"]}).encode()
+        ).decode()
+
+        response.set_cookie(
+            key=PKCE_COOKIE_NAME,
+            value=tx_payload,
+            max_age=300,
+            httponly=True,
+            secure=getattr(sso_config, "production", True),
+            samesite="lax",
+            path="/archive"
+        )
+
         return SSOLaunchResponse(launch_url=tx["authorize_url"], state=tx["state"])
     except Exception as err:
         logger.error(f"[SSO Launch] Gagal membuat transaksi SSO: {err}")
@@ -163,15 +193,13 @@ async def sso_exchange_code(payload: ExchangeCodeRequest):
                 auth_source="mysuka"
             )
 
-        dashboard_url = getattr(settings, "MYSUKA_DASHBOARD_URL", "https://mysuka.web.id/dashboard")
-
         return TokenResponse(
             access_token=access_token,
             role=role,
             mysuka_user_id=internal_user_id,
             user_name=display_nama,
             auth_source="mysuka",
-            dashboard_redirect=dashboard_url
+            dashboard_redirect=SUPERAPP_DASHBOARD_URL
         )
 
     except SsoError as sso_err:
@@ -268,7 +296,14 @@ async def get_current_user_profile(current_user: dict = Depends(get_current_user
 
 @router.get("/debug-sso-insert")
 async def debug_sso_insert():
-    """Endpoint sementara untuk tes koneksi & penulisan ke sso_users."""
+    """[DEV ONLY] Endpoint sementara untuk tes koneksi & penulisan ke sso_users."""
+    is_production = getattr(settings, "ENV", "production").lower() == "production"
+    if is_production:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Debug route disabled in production environment."
+        )
+
     test_sub = str(uuid.uuid4())
     try:
         res = supabase.table("sso_users").upsert({
