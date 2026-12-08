@@ -264,7 +264,7 @@ class Verifier:
         cfg.validate()
         self.cfg = cfg
         self.replay = replay or MemoryReplayCache()
-        self._jwks = jwks_client or PyJWKClient(cfg.jwks_url, cache_keys=True, lifespan=3600, timeout=3)
+        self._jwks = jwks_client or PyJWKClient(cfg.jwks_url, cache_keys=True, lifespan=3600, timeout=10)
 
     def _decode(self, token: str) -> dict[str, Any]:
         if not isinstance(token, str) or not token or len(token) > 8192:
