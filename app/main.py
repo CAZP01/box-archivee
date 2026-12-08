@@ -6,12 +6,17 @@ from app.routers import auth, courses, archives, meetings
 app = FastAPI(
     title=settings.PROJECT_NAME,
     version=settings.VERSION,
-    description="Backend Box Archive (Isolated Auth Gateway for My-SUKA SSO v1.1.0)"
+    description="Backend Box Archive"
 )
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=[
+        "https://mysuka.web.id",
+        "https://box-archivee-mlzf.vercel.app",
+        "http://localhost:5173",
+        "http://localhost:3000",
+    ],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],

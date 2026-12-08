@@ -1,6 +1,7 @@
 import os
 import json
 import logging
+import mimetypes
 import httpx
 from typing import Dict, Any, Tuple
 from app.config import settings
@@ -8,6 +9,7 @@ from app.config import settings
 logger = logging.getLogger("uvicorn.error")
 
 GROQ_BASE_URL = "https://api.groq.com/openai/v1"
+
 
 async def transcribe_audio_groq(file_path: str) -> Tuple[str, list]:
     """
@@ -22,10 +24,14 @@ async def transcribe_audio_groq(file_path: str) -> Tuple[str, list]:
         "Authorization": f"Bearer {api_key}"
     }
 
+    mime_type, _ = mimetypes.guess_type(file_path)
+    if not mime_type:
+        mime_type = "audio/mpeg"
+
     async with httpx.AsyncClient(timeout=300.0) as client:
         with open(file_path, "rb") as audio_file:
             files = {
-                "file": (os.path.basename(file_path), audio_file, "audio/mpeg")
+                "file": (os.path.basename(file_path), audio_file, mime_type)
             }
             data = {
                 "model": "whisper-large-v3",
@@ -33,7 +39,7 @@ async def transcribe_audio_groq(file_path: str) -> Tuple[str, list]:
                 "language": "id"
             }
 
-            logger.info(f"[AI PIPELINE] Mengirim berkas {file_path} ke Groq Whisper API...")
+            logger.info(f"[AI PIPELINE] Mengirim berkas {file_path} ({mime_type}) ke Groq Whisper API...")
             response = await client.post(
                 f"{GROQ_BASE_URL}/audio/transcriptions",
                 headers=headers,
@@ -62,7 +68,6 @@ async def transcribe_audio_groq(file_path: str) -> Tuple[str, list]:
     return transkrip_raw, transkrip_timestamped
 
 
-    
 async def generate_ai_summary(transkrip_text: str, topik: str) -> dict:
     """
     Mengirim teks transkrip ke LLM Groq (Llama-3.3-70b-versatile) untuk 
@@ -90,10 +95,11 @@ async def generate_ai_summary(transkrip_text: str, topik: str) -> dict:
         Pastikan output HANYA berupa JSON valid tanpa teks pendukung lainnya.
         """
     
-    user_prompt = f"Topik Perkuliahan: {topik}\n\nTranskrip Lengkap:\n{transkrip_text}"
+    truncated_transcript = transkrip_text[:40000] if len(transkrip_text) > 40000 else transkrip_text
+    user_prompt = f"Topik Perkuliahan: {topik}\n\nTranskrip Lengkap:\n{truncated_transcript}"
 
     payload = {
-        "model": "openai/gpt-oss-120b", 
+        "model": "llama-3.3-70b-versatile", 
         "messages": [
             {"role": "system", "content": system_prompt},
             {"role": "user", "content": user_prompt}
@@ -103,8 +109,8 @@ async def generate_ai_summary(transkrip_text: str, topik: str) -> dict:
         "max_tokens": 2048
     }
 
-    async with httpx.AsyncClient(timeout=60.0) as client:
-        logger.info("[AI PIPELINE] Mengirim transkrip ke Llama 3 untuk generasi ringkasan...")
+    async with httpx.AsyncClient(timeout=90.0) as client:
+        logger.info("[AI PIPELINE] Mengirim transkrip ke Llama 3.3 70B untuk generasi ringkasan...")
         response = await client.post(
             f"{GROQ_BASE_URL}/chat/completions",
             headers=headers,
@@ -117,15 +123,26 @@ async def generate_ai_summary(transkrip_text: str, topik: str) -> dict:
 
     res_json = response.json()
     content_str = res_json["choices"][0]["message"]["content"]
-    
+
+    clean_content = content_str.strip()
+    if clean_content.startswith("```"):
+        lines = clean_content.splitlines()
+        if lines[0].startswith("```"):
+            lines = lines[1:]
+        if lines and lines[-1].startswith("```"):
+            lines = lines[:-1]
+        clean_content = "\n".join(lines).strip()
+
     try:
-        ringkasan_json = json.loads(content_str)
+        ringkasan_json = json.loads(clean_content)
     except json.JSONDecodeError:
+        logger.warning("[AI PIPELINE] Parsing JSON gagal, menggunakan fallback struktur ringkasan.")
         ringkasan_json = {
+            "course_name": topik,
             "ringkasan_eksekutif": content_str,
             "poin_kunci": [],
             "istilah_kunci": [],
-            "rekomendasi_belajar": "-"
+            "rekomendasi_belajar": []
         }
 
     logger.info("[AI PIPELINE] Ringkasan AI berhasil dibuat.")

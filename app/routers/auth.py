@@ -1,10 +1,10 @@
-import base64
 import os
 import uuid
 import logging
-import httpx
+from typing import Optional, Dict, Any
 from datetime import datetime, timezone
-from fastapi import APIRouter, HTTPException, Depends, status
+
+from fastapi import APIRouter, HTTPException, Depends, status, Form, Request
 from pydantic import BaseModel
 
 from app.config import settings
@@ -14,11 +14,19 @@ from app.schemas.auth import (
     BackChannelLogoutPayload
 )
 from app.services.auth_sso import (
-    generate_pkce_pair, 
-    pkce_store, 
+    sso_config,
+    verifier,
+    session_index,
     jit_provisioning_user, 
     create_local_jwt_session,
+    verify_mysuka_token,
     get_current_user
+)
+from app.core.mysuka_sso import (
+    new_login_transaction,
+    exchange_code,
+    SsoError,
+    Claims
 )
 
 router = APIRouter(prefix="/api/v1/auth", tags=["Authentication Gateway"])
@@ -28,12 +36,15 @@ logger = logging.getLogger("uvicorn.error")
 class ExchangeCodeRequest(BaseModel):
     code: str
     code_verifier: str
+    state: Optional[str] = None
+
 
 class MockLoginRequest(BaseModel):
     identifier: str = "2310605001"
     role: str = "mahasiswa"
     name: str = "Aisyah Ayudia Inara"
     email: str = "2310605001@student.uin-suka.ac.id"
+
 
 class TokenResponse(BaseModel):
     access_token: str
@@ -61,7 +72,16 @@ async def sso_mock_login(payload: MockLoginRequest):
         }
 
         internal_user_id, display_nama = jit_provisioning_user(user_info)
-        access_token = create_local_jwt_session(user_id=internal_user_id, role=payload.role)
+        
+        access_token = create_local_jwt_session(
+            user_id=internal_user_id, 
+            role=payload.role,
+            mysuka_user_id=mock_sub,
+            name=display_nama,
+            auth_source="mock_dev"
+        )
+
+        dashboard_url = getattr(settings, "MYSUKA_DASHBOARD_URL", "https://mysuka.web.id/dashboard")
 
         return TokenResponse(
             access_token=access_token,
@@ -69,91 +89,182 @@ async def sso_mock_login(payload: MockLoginRequest):
             mysuka_user_id=internal_user_id,
             user_name=display_nama,
             auth_source="mock_dev",
-            dashboard_redirect=settings.MYSUKA_DASHBOARD_URL
+            dashboard_redirect=dashboard_url
         )
 
     except Exception as err:
         logger.error(f"Error in sso_mock_login: {err}", exc_info=True)
         raise HTTPException(
-            status_code=500,
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=f"Mock login error: {str(err)}"
         )
+
 
 @router.get("/sso/launch", response_model=SSOLaunchResponse)
 async def sso_launch():
     """
-    Inisiasi SSO: Membuat state & PKCE S256 challenge, lalu mengembalikan Launch URL.
+    [PROD] Inisiasi SSO: Membuat state & PKCE S256 challenge, lalu mengembalikan Launch URL My-SUKA.
     """
-    state = base64.urlsafe_b64encode(os.urandom(16)).decode('utf-8').rstrip('=')
-    verifier, challenge = generate_pkce_pair()
-    
-    pkce_store[state] = verifier
-    launch_url = f"{settings.MYSUKA_ISSUER}/api/sso/launch?app={settings.MYSUKA_CLIENT_ID}&state={state}&code_challenge={challenge}&code_challenge_method=S256"
-    
-    return SSOLaunchResponse(launch_url=launch_url, state=state)
+    if not sso_config:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Konfigurasi SSO My-SUKA belum dikonfigurasi pada environment server."
+        )
+
+    try:
+        tx = new_login_transaction(sso_config)
+        return SSOLaunchResponse(launch_url=tx["authorize_url"], state=tx["state"])
+    except Exception as err:
+        logger.error(f"[SSO Launch] Gagal membuat transaksi SSO: {err}")
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Gagal menginisiasi SSO launch: {str(err)}"
+        )
+
 
 @router.post("/sso/exchange", response_model=TokenResponse)
 async def sso_exchange_code(payload: ExchangeCodeRequest):
     """
-    [PROD] Tukar Authorization Code dari My-SUKA SSO dengan Token ID & Sinkronkan User.
+    [PROD] Menukar Authorization Code dari My-SUKA SSO (server-to-server) dengan Handoff JWT,
+    memvalidasi klaim RS256, melakukan JIT Provisioning, dan menerbitkan Local JWT.
     """
-    token_endpoint = f"{settings.MYSUKA_ISSUER}/api/sso/token"
-    userinfo_endpoint = f"{settings.MYSUKA_ISSUER}/api/sso/userinfo"
+    if not sso_config:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Konfigurasi SSO My-SUKA belum lengkap pada environment server."
+        )
 
-    async with httpx.AsyncClient() as client:
-        token_res = await client.post(token_endpoint, data={
-            "grant_type": "authorization_code",
-            "client_id": settings.MYSUKA_CLIENT_ID,
-            "client_secret": settings.MYSUKA_CLIENT_SECRET,
-            "code": payload.code,
-            "code_verifier": payload.code_verifier,
-            "redirect_uri": settings.MYSUKA_REDIRECT_URI
-        })
+    try:
+        handoff_jwt = exchange_code(
+            sso_config, 
+            code=payload.code, 
+            code_verifier=payload.code_verifier
+        )
 
-        if token_res.status_code != 200:
-            raise HTTPException(
-                status_code=status.HTTP_401_UNAUTHORIZED,
-                detail=f"Gagal menukar token My-SUKA: {token_res.text}"
+        claims: Claims = await verify_mysuka_token(handoff_jwt)
+
+        internal_user_id, display_nama = jit_provisioning_user(claims)
+        role = (claims.role or "mahasiswa").lower()
+
+        access_token = create_local_jwt_session(
+            user_id=internal_user_id,
+            role=role,
+            mysuka_user_id=claims.sub,
+            name=display_nama,
+            auth_source="mysuka",
+            sid=claims.sid
+        )
+
+        if session_index and claims.sid:
+            session_index.bind(
+                local_session_id=access_token,
+                portal_sid=claims.sid,
+                sub=claims.sub,
+                auth_source="mysuka"
             )
 
-        token_data = token_res.json()
-        id_token = token_data.get("id_token") or token_data.get("access_token")
+        dashboard_url = getattr(settings, "MYSUKA_DASHBOARD_URL", "https://mysuka.web.id/dashboard")
 
-        user_res = await client.get(userinfo_endpoint, headers={
-            "Authorization": f"Bearer {id_token}"
-        })
-        user_info = user_res.json() if user_res.status_code == 200 else {}
+        return TokenResponse(
+            access_token=access_token,
+            role=role,
+            mysuka_user_id=internal_user_id,
+            user_name=display_nama,
+            auth_source="mysuka",
+            dashboard_redirect=dashboard_url
+        )
 
-    internal_user_id, display_nama = jit_provisioning_user(user_info)
-    role = user_info.get("role", "mahasiswa")
-    access_token = create_local_jwt_session(user_id=internal_user_id, role=role)
+    except SsoError as sso_err:
+        logger.warning(f"[SSO Exchange] SsoError: {sso_err}")
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Gagal memproses penukaran token SSO: {str(sso_err)}"
+        )
+    except HTTPException:
+        raise
+    except Exception as err:
+        logger.error(f"[SSO Exchange] Error: {err}", exc_info=True)
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Gagal menukar token My-SUKA: {str(err)}"
+        )
 
-    return TokenResponse(
-        access_token=access_token,
-        role=role,
-        mysuka_user_id=internal_user_id,
-        user_name=display_nama,
-        auth_source="sso_prod",
-        dashboard_redirect=settings.MYSUKA_DASHBOARD_URL
-    )
 
 @router.post("/sso/backchannel-logout")
-async def backchannel_logout(payload: BackChannelLogoutPayload):
+async def backchannel_logout(
+    request: Request,
+    logout_token: Optional[str] = Form(None),
+    payload: Optional[BackChannelLogoutPayload] = None
+):
     """
-    Menerima sinyal revocation logout dari Portal Superapp.
+    [PROD] Menerima sinyal revocation logout dari Portal Superapp (Kontrak § 9.4).
+    Mendukung input berupa Form Data (`logout_token`) maupun JSON Payload.
     """
-    return {"status": "success", "message": f"Sesi user sub {payload.sub} berhasil revokasi"}
+    token_str = logout_token
+    if not token_str and payload:
+        token_str = getattr(payload, "logout_token", None) or getattr(payload, "sub", None)
+    
+    if not token_str:
+        try:
+            body_json = await request.json()
+            token_str = body_json.get("logout_token") or body_json.get("token")
+        except Exception:
+            pass
+
+    if not token_str:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST, 
+            detail="Parameter logout_token tidak ditemukan pada request."
+        )
+
+    try:
+        if verifier:
+            claims = verifier.verify_logout(token_str)
+            
+            def destroy_local_session(session_id: str):
+                logger.info(f"[Backchannel Logout] Sesi lokal {session_id} berhasil dicabut.")
+
+            revoked_count = 0
+            if claims.sid and session_index:
+                revoked_count = session_index.end_by_portal_sid(claims.sid, destroy=destroy_local_session)
+            elif claims.sub and session_index:
+                revoked_count = session_index.end_by_sub(claims.sub, destroy=destroy_local_session)
+
+            return {
+                "status": "success",
+                "message": f"Sesi user sub {claims.sub} berhasil direvokasi ({revoked_count} sesi dicabut)."
+            }
+        else:
+            return {"status": "success", "message": "Backchannel logout diproses"}
+
+    except SsoError as err:
+        logger.warning(f"[Backchannel Logout] Validasi token gagal: {err}")
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST, 
+            detail=f"Token logout tidak valid: {str(err)}"
+        )
+    except Exception as err:
+        logger.error(f"[Backchannel Logout] Error: {err}")
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, 
+            detail=str(err)
+        )
+
 
 @router.get("/me")
 async def get_current_user_profile(current_user: dict = Depends(get_current_user)):
     """
-    Endpoint verifikasi status token sesi yang sedang aktif.
+    Endpoint verifikasi status token sesi lokal yang sedang aktif.
     """
     return {
         "user_id": current_user.get("sub"),
         "role": current_user.get("role"),
-        "auth_source": current_user.get("auth_source")
+        "auth_source": current_user.get("auth_source"),
+        "name": current_user.get("name") or current_user.get("nama"),
+        "mysuka_user_id": current_user.get("mysuka_user_id"),
+        "sid": current_user.get("sid")
     }
+
 
 @router.get("/debug-sso-insert")
 async def debug_sso_insert():

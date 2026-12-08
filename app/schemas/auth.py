@@ -7,11 +7,15 @@ class SSOLaunchResponse(BaseModel):
 
 class SSOCodeExchangeRequest(BaseModel):
     code: str
-    state: str
+    code_verifier: str
+    state: Optional[str] = None
 
 class TokenResponse(BaseModel):
     access_token: str
-    token_type: str = "Bearer"
+    token_type: str = "bearer"
+    role: str
+    mysuka_user_id: str
+    user_name: str
     auth_source: str
     dashboard_redirect: str
 
@@ -20,8 +24,10 @@ class LocalLoginRequest(BaseModel):
     password: str
 
 class BackChannelLogoutPayload(BaseModel):
-    iss: str
-    aud: str
-    sub: str
-    jti: str
-    typ: str
+    logout_token: Optional[str] = None
+    iss: Optional[str] = None
+    aud: Optional[str] = None
+    sub: Optional[str] = None
+    sid: Optional[str] = None
+    jti: Optional[str] = None
+    typ: Optional[str] = None

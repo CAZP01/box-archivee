@@ -1,7 +1,31 @@
 {
   "rewrites": [
     {
-      "source": "/(.*)",
+      "source": "/archive/sso-start",
+      "destination": "https://box-archivee-875j.vercel.app/archive/sso-start"
+    },
+    {
+      "source": "/archive/sso-callback",
+      "destination": "https://box-archivee-875j.vercel.app/archive/sso-callback"
+    },
+    {
+      "source": "/archive/api/backchannel-logout",
+      "destination": "https://box-archivee-875j.vercel.app/archive/api/backchannel-logout"
+    },
+    {
+      "source": "/archive/api/widget/summary",
+      "destination": "https://box-archivee-875j.vercel.app/archive/api/widget/summary"
+    },
+    {
+      "source": "/archive/api/:path*",
+      "destination": "https://box-archivee-875j.vercel.app/api/v1/:path*"
+    },
+    {
+      "source": "/archive/assets/:path*",
+      "destination": "/assets/:path*"
+    },
+    {
+      "source": "/archive/(.*)",
       "destination": "/index.html"
     }
   ]
