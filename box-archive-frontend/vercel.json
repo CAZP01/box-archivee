@@ -9,6 +9,14 @@
       "destination": "https://box-archivee-875j.vercel.app/archive/sso-callback"
     },
     {
+      "source": "/archive/me",
+      "destination": "https://box-archivee-875j.vercel.app/archive/me"
+    },
+    {
+      "source": "/archive/api/logout",
+      "destination": "https://box-archivee-875j.vercel.app/archive/api/logout"
+    },
+    {
       "source": "/archive/api/backchannel-logout",
       "destination": "https://box-archivee-875j.vercel.app/archive/api/backchannel-logout"
     },

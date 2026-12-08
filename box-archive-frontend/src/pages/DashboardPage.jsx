@@ -1,66 +1,94 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { BookOpen, Loader2, AlertCircle, RefreshCw, User, MapPin } from 'lucide-react';
+import { BookOpen, Loader2, AlertCircle, RefreshCw, User, MapPin, LogIn } from 'lucide-react';
 import { courseService } from '../services/api';
+import { useAuth } from '../context/AuthContext';
 
-export default function DashboardPage({ user }) {
+export default function DashboardPage({ user: propUser }) {
   const navigate = useNavigate();
+  const { user: contextUser } = useAuth();
+
+  const activeUser = propUser || contextUser;
+
   const [courses, setCourses] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
 
-  const fetchCourses = async () => {
+  const fetchCourses = useCallback(async () => {
     try {
       setLoading(true);
       setError(null);
-      const data = await courseService.getMyCourses();
-      setCourses(data || []);
+      const res = await courseService.getMyCourses();
+      
+      const courseList = Array.isArray(res) 
+        ? res 
+        : (res?.data || res?.courses || []);
+        
+      setCourses(courseList);
     } catch (err) {
       console.error("[Dashboard] Error fetching courses:", err);
       setError(err.message || 'Gagal memuat daftar mata kuliah dari backend.');
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
 
   useEffect(() => {
     fetchCourses();
-  }, []);
+  }, [fetchCourses]);
 
   if (loading) {
     return (
-      <div className="flex flex-col items-center justify-center py-20 text-gray-500 space-y-3 font-sans">
+      <div className="flex flex-col items-center justify-center min-h-[50vh] text-gray-500 space-y-3 font-sans">
         <Loader2 className="w-8 h-8 animate-spin text-blue-600" />
-        <p className="text-sm font-medium">Memuat data mata kuliah dari server...</p>
+        <p className="text-sm font-medium animate-pulse">Memuat data mata kuliah dari server...</p>
       </div>
     );
   }
 
   if (error) {
+    const isProduction = import.meta.env.PROD || import.meta.env.VITE_ENV === 'production';
+
     return (
-      <div className="bg-red-50 border border-red-200 text-red-800 p-6 rounded-xl space-y-3 max-w-lg mx-auto my-10 font-sans">
+      <div className="bg-red-50 border border-red-200 text-red-800 p-6 rounded-xl space-y-4 max-w-lg mx-auto my-10 font-sans shadow-sm">
         <div className="flex items-center gap-2 font-semibold text-sm">
           <AlertCircle className="w-5 h-5 text-red-600 shrink-0" />
-          <span>Gagal Memuat Data</span>
+          <span>Gagal Memuat Data Perkuliahan</span>
         </div>
-        <p className="text-xs text-red-700">{error}</p>
-        <button
-          onClick={fetchCourses}
-          className="inline-flex items-center gap-2 text-xs bg-red-600 hover:bg-red-700 text-white font-medium px-4 py-2 rounded-lg transition shadow-sm"
-        >
-          <RefreshCw size={14} /> Coba Lagi
-        </button>
+        <p className="text-xs text-red-700 leading-relaxed">{error}</p>
+        
+        <div className="flex items-center gap-3 pt-1">
+          <button
+            onClick={fetchCourses}
+            className="inline-flex items-center gap-2 text-xs bg-red-600 hover:bg-red-700 text-white font-medium px-4 py-2 rounded-lg transition shadow-sm"
+          >
+            <RefreshCw size={14} /> Coba Lagi
+          </button>
+          
+          <button
+            onClick={() => {
+              if (isProduction) {
+                window.location.href = '/archive/sso-start';
+              } else {
+                navigate('/login', { replace: true });
+              }
+            }}
+            className="inline-flex items-center gap-2 text-xs bg-white hover:bg-gray-100 text-gray-700 font-medium px-4 py-2 rounded-lg border border-gray-300 transition shadow-sm"
+          >
+            <LogIn size={14} /> Login Ulang SSO
+          </button>
+        </div>
       </div>
     );
   }
 
   return (
-    <div className="space-y-6 font-sans">
+    <div className="space-y-6 font-sans max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
       <div className="flex items-center justify-between border-b border-gray-200 pb-4">
         <div>
           <h2 className="text-2xl font-bold text-gray-900">Daftar Mata Kuliah</h2>
-          <p className="text-sm text-gray-500">
-            Sesi perkuliahan aktif untuk <strong className="text-gray-700">{user?.name || user?.nama || 'Pengguna'}</strong>
+          <p className="text-sm text-gray-500 mt-0.5">
+            Sesi perkuliahan aktif untuk <strong className="text-gray-800 font-semibold">{activeUser?.name || activeUser?.nama || 'Pengguna'}</strong>
           </p>
         </div>
         <button
@@ -73,11 +101,13 @@ export default function DashboardPage({ user }) {
       </div>
 
       {courses.length === 0 ? (
-        <div className="bg-white p-10 rounded-xl border border-gray-200 text-center space-y-2">
-          <BookOpen className="w-12 h-12 text-gray-300 mx-auto" />
-          <h3 className="text-base font-semibold text-gray-700">Tidak ada mata kuliah</h3>
-          <p className="text-xs text-gray-500 max-w-sm mx-auto">
-            Belum ada jadwal perkuliahan yang terdaftar untuk akun ini di Supabase.
+        <div className="bg-white p-12 rounded-2xl border border-gray-200 text-center space-y-3 shadow-sm">
+          <div className="w-16 h-16 bg-gray-50 rounded-full flex items-center justify-center mx-auto">
+            <BookOpen className="w-8 h-8 text-gray-400" />
+          </div>
+          <h3 className="text-base font-semibold text-gray-800">Tidak Ada Mata Kuliah Aktif</h3>
+          <p className="text-xs text-gray-500 max-w-sm mx-auto leading-relaxed">
+            Belum ada jadwal perkuliahan yang terdaftar untuk akun ini di database server.
           </p>
         </div>
       ) : (
@@ -105,7 +135,7 @@ export default function DashboardPage({ user }) {
                 <div className="space-y-3">
                   <div className="flex items-center justify-between">
                     <span className="text-xs font-semibold px-2.5 py-1 bg-blue-50 text-blue-700 rounded-md group-hover:bg-blue-600 group-hover:text-white transition">
-                      {kodeMk} ({c.sks} SKS)
+                      {kodeMk} ({c.sks || 3} SKS)
                     </span>
                     {idJadwal && (
                       <span className="text-xs text-gray-400 font-mono">ID: {String(idJadwal).substring(0, 8)}...</span>
@@ -116,13 +146,13 @@ export default function DashboardPage({ user }) {
                     {namaMatkul}
                   </h3>
 
-                  <div className="space-y-1 text-xs text-gray-600 pt-1">
-                    <div className="flex items-center gap-1.5">
-                      <User size={13} className="text-gray-400 shrink-0" />
+                  <div className="space-y-1.5 text-xs text-gray-600 pt-1">
+                    <div className="flex items-center gap-2">
+                      <User size={14} className="text-gray-400 shrink-0" />
                       <span className="truncate">{dosenNama}</span>
                     </div>
-                    <div className="flex items-center gap-1.5">
-                      <MapPin size={13} className="text-gray-400 shrink-0" />
+                    <div className="flex items-center gap-2">
+                      <MapPin size={14} className="text-gray-400 shrink-0" />
                       <span className="truncate">{ruangKelas}</span>
                     </div>
                   </div>

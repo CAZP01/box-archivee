@@ -1,7 +1,15 @@
-export const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL || "https://box-archivee-875j.vercel.app").replace(/\/$/, "");
+export const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL || "").replace(/\/$/, "");
+
+const getCookie = (name) => {
+  if (typeof document === "undefined") return null;
+  const value = `; ${document.cookie}`;
+  const parts = value.split(`; ${name}=`);
+  if (parts.length === 2) return parts.pop().split(";").shift();
+  return null;
+};
 
 const getAuthHeaders = (isFormData = false) => {
-  const token = localStorage.getItem("access_token");
+  const token = localStorage.getItem("access_token") || getCookie("access_token");
   const headers = {};
 
   if (!isFormData) {
@@ -23,6 +31,7 @@ export const authService = {
           "Accept": "application/json",
           "Content-Type": "application/json",
         },
+        credentials: "include",
       });
 
       if (!response.ok) {
@@ -41,6 +50,7 @@ export const authService = {
     const response = await fetch(`${API_BASE_URL}/api/v1/auth/sso/exchange`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
+      credentials: "include",
       body: JSON.stringify({ 
         code, 
         code_verifier: code_verifier || "", 
@@ -74,6 +84,7 @@ export const authService = {
     const response = await fetch(`${API_BASE_URL}/api/v1/auth/sso/mock-login`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
+      credentials: "include",
       body: JSON.stringify({
         role,
         identifier,
@@ -111,10 +122,11 @@ export const authService = {
     localStorage.removeItem("portal_sid");
     sessionStorage.removeItem("sso_state");
     sessionStorage.removeItem("sso_verifier");
+    document.cookie = "access_token=; Max-Age=0; path=/;";
   },
 
   isAuthenticated() {
-    return Boolean(localStorage.getItem("access_token"));
+    return Boolean(localStorage.getItem("access_token") || getCookie("access_token"));
   },
 };
 
@@ -125,6 +137,7 @@ export const courseService = {
     const response = await fetch(url, {
       method: "GET",
       headers: getAuthHeaders(),
+      credentials: "include",
     });
 
     if (!response.ok) {
@@ -141,6 +154,7 @@ export const meetingService = {
     const response = await fetch(`${API_BASE_URL}/api/v1/meetings/schedule/${idJadwal}`, {
       method: "GET",
       headers: getAuthHeaders(),
+      credentials: "include",
     });
 
     if (!response.ok) {
@@ -156,7 +170,8 @@ export const archiveService = {
   async uploadAudio(formData) {
     const response = await fetch(`${API_BASE_URL}/api/v1/archives/process-ephemeral`, {
       method: "POST",
-      headers: getAuthHeaders(true), // isFormData=true agar browser membuat multipart boundary
+      headers: getAuthHeaders(true),
+      credentials: "include",
       body: formData,
     });
 
@@ -172,6 +187,7 @@ export const archiveService = {
     const response = await fetch(`${API_BASE_URL}/api/v1/archives/status/${archiveId}`, {
       method: "GET",
       headers: getAuthHeaders(),
+      credentials: "include",
     });
 
     if (!response.ok) {
@@ -186,6 +202,7 @@ export const archiveService = {
     const response = await fetch(`${API_BASE_URL}/api/v1/archives/${archiveId}`, {
       method: "GET",
       headers: getAuthHeaders(),
+      credentials: "include",
     });
 
     if (!response.ok) {
@@ -200,6 +217,7 @@ export const archiveService = {
     const response = await fetch(`${API_BASE_URL}/api/v1/archives/meeting/${idPertemuan}`, {
       method: "GET",
       headers: getAuthHeaders(),
+      credentials: "include",
     });
 
     if (!response.ok) {

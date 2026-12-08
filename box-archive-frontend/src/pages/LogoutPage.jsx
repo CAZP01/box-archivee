@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Loader2 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
@@ -6,17 +6,37 @@ import { useAuth } from '../context/AuthContext';
 export default function LogoutPage() {
   const navigate = useNavigate();
   const { authSource, logoutLocal } = useAuth();
+  const isLoggingOutRef = useRef(false);
 
   useEffect(() => {
-    const currentSource = authSource || localStorage.getItem('auth_source');
+    const handleLogout = async () => {
+      if (isLoggingOutRef.current) return;
+      isLoggingOutRef.current = true;
 
-    logoutLocal();
+      const currentSource = authSource || localStorage.getItem('auth_source');
 
-    if (currentSource === 'mysuka' || currentSource === 'sso') {
-      window.location.href = 'https://mysuka.web.id';
-    } else {
-      navigate('/login', { replace: true });
-    }
+      try {
+        await fetch('/archive/api/logout', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+          },
+          credentials: 'include',
+        });
+      } catch (err) {
+        console.warn('[LogoutPage] Gagal menghubungi endpoint logout backend:', err);
+      } finally {
+        logoutLocal();
+
+        if (currentSource === 'mysuka' || currentSource === 'sso') {
+          window.location.href = 'https://mysuka.web.id';
+        } else {
+          navigate('/login', { replace: true });
+        }
+      }
+    };
+
+    handleLogout();
   }, [authSource, logoutLocal, navigate]);
 
   return (

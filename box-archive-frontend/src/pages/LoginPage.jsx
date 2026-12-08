@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useLocation } from "react-router-dom";
 import { authService } from "../services/api";
 import { useAuth } from "../context/AuthContext";
 
@@ -7,26 +7,22 @@ export default function LoginPage({ onLoginSuccess }) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
   const navigate = useNavigate();
+  const location = useLocation();
   const { saveSession } = useAuth();
 
-  const handleSSOLogin = async () => {
+  const isProduction = import.meta.env.PROD || import.meta.env.VITE_ENV === "production";
+
+  const fromPath = location.state?.from?.pathname || "/dashboard";
+
+  const handleSSOLogin = () => {
     setLoading(true);
     setError(null);
-    try {
-      const res = await authService.getSSOLaunchUrl();
 
-      if (res.state) {
-        sessionStorage.setItem("sso_state", res.state);
-      }
-      if (res.code_verifier || res.verifier) {
-        sessionStorage.setItem("sso_verifier", res.code_verifier || res.verifier);
-      }
+    sessionStorage.removeItem("sso_state");
+    sessionStorage.removeItem("sso_verifier");
 
-      window.location.href = res.launch_url;
-    } catch (err) {
-      setError(err.message || "Gagal menghubungkan ke server SSO My-SUKA.");
-      setLoading(false);
-    }
+    const returnPath = encodeURIComponent(fromPath);
+    window.location.href = `/archive/sso-start?next=${returnPath}`;
   };
 
   const handleMockLogin = async (role) => {
@@ -51,9 +47,10 @@ export default function LoginPage({ onLoginSuccess }) {
         onLoginSuccess();
       }
     
-      navigate("/dashboard", { replace: true });
+      navigate(fromPath, { replace: true });
     } catch (err) {
-      setError(err.message || "Gagal melakukan Mock Login.");
+      console.error("[Mock Login] Error:", err);
+      setError(err.message || "Gagal melakukan Mock Login. Pastikan Anda berada di lingkungan pengembangan lokal.");
       setLoading(false);
     }
   };
@@ -80,38 +77,42 @@ export default function LoginPage({ onLoginSuccess }) {
           {loading ? (
             <span className="flex items-center gap-2">
               <span className="animate-spin rounded-full h-4 w-4 border-b-2 border-white"></span>
-              Memproses...
+              Mengalihkan ke My-SUKA SSO...
             </span>
           ) : (
-            "Masuk via My-SUKA SSO (Production)"
+            "Masuk via My-SUKA SSO"
           )}
         </button>
 
-        <div className="relative my-6 text-center">
-          <div className="absolute inset-0 flex items-center">
-            <div className="w-full border-t border-slate-200"></div>
-          </div>
-          <span className="relative bg-white px-3 text-xs font-semibold text-slate-400">
-            MODE PENGEMBANGAN (BYPASS)
-          </span>
-        </div>
+        {!isProduction && (
+          <>
+            <div className="relative my-6 text-center">
+              <div className="absolute inset-0 flex items-center">
+                <div className="w-full border-t border-slate-200"></div>
+              </div>
+              <span className="relative bg-white px-3 text-xs font-semibold text-slate-400">
+                MODE PENGEMBANGAN (BYPASS)
+              </span>
+            </div>
 
-        <div className="grid grid-cols-2 gap-3">
-          <button
-            onClick={() => handleMockLogin("mahasiswa")}
-            disabled={loading}
-            className="py-2.5 px-3 bg-amber-50 hover:bg-amber-100 text-amber-800 text-xs font-semibold rounded-lg border border-amber-200 transition-all disabled:opacity-50 text-center"
-          >
-            ⚡ Login Demo Mahasiswa
-          </button>
-          <button
-            onClick={() => handleMockLogin("dosen")}
-            disabled={loading}
-            className="py-2.5 px-3 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 text-xs font-semibold rounded-lg border border-emerald-200 transition-all disabled:opacity-50 text-center"
-          >
-            ⚡ Login Demo Dosen
-          </button>
-        </div>
+            <div className="grid grid-cols-2 gap-3">
+              <button
+                onClick={() => handleMockLogin("mahasiswa")}
+                disabled={loading}
+                className="py-2.5 px-3 bg-amber-50 hover:bg-amber-100 text-amber-800 text-xs font-semibold rounded-lg border border-amber-200 transition-all disabled:opacity-50 text-center"
+              >
+                ⚡ Login Demo Mahasiswa
+              </button>
+              <button
+                onClick={() => handleMockLogin("dosen")}
+                disabled={loading}
+                className="py-2.5 px-3 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 text-xs font-semibold rounded-lg border border-emerald-200 transition-all disabled:opacity-50 text-center"
+              >
+                ⚡ Login Demo Dosen
+              </button>
+            </div>
+          </>
+        )}
       </div>
     </div>
   );

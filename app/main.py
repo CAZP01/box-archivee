@@ -250,6 +250,20 @@ def create_app(
             index.end_by_sub(claims.sub, destroy_local_session)
         return JSONResponse({}, headers={"Cache-Control": "no-store"})
 
+    @app.post(f"{base}/api/logout", tags=["Superapp SSO Handshake"])
+    async def user_logout(request: Request):
+        sid = request.cookies.get(cookie_name, "")
+        if sid:
+            destroy_local_session(sid)
+            index.end_by_portal_sid(sid, destroy_local_session)
+
+        r = JSONResponse({"status": "logged_out", "message": "Sesi berhasil diakhiri"}, headers={"Cache-Control": "no-store"})
+        r.delete_cookie(cookie_name, path="/")
+        r.delete_cookie("access_token", path="/")
+        r.delete_cookie("sso_tx", path="/")
+        r.delete_cookie("__Host-sso_tx", path="/")
+        return r
+
     @app.get(f"{base}/api/widget/summary", tags=["Superapp Widget"])
     async def widget(authorization: str | None = Header(default=None)):
         if not authorization or not authorization.lower().startswith("bearer "):

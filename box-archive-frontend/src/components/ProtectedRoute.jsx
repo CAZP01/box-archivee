@@ -1,23 +1,41 @@
-import React from 'react';
-import { Navigate } from 'react-router-dom';
+import React, { useEffect } from 'react';
+import { Navigate, useLocation, Outlet } from 'react-router-dom';
 import { Loader2 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 
 export default function ProtectedRoute({ children }) {
   const { isAuthenticated, loading } = useAuth();
+  const location = useLocation();
+
+  const isProduction = import.meta.env.PROD || import.meta.env.VITE_ENV === 'production';
+
+  useEffect(() => {
+    if (!loading && !isAuthenticated && isProduction) {
+      const currentPath = encodeURIComponent(location.pathname + location.search);
+      window.location.href = `/archive/sso-start?next=${currentPath}`;
+    }
+  }, [loading, isAuthenticated, isProduction, location]);
 
   if (loading) {
     return (
-      <div className="flex flex-col items-center justify-center py-20 text-gray-500 space-y-3 font-sans">
+      <div className="flex flex-col items-center justify-center min-h-[60vh] w-full py-12 text-gray-500 space-y-3 font-sans">
         <Loader2 className="w-8 h-8 animate-spin text-blue-600" />
-        <p className="text-sm font-medium">Memverifikasi sesi autentikasi...</p>
+        <p className="text-sm font-medium animate-pulse">Memverifikasi sesi My-SUKA SSO...</p>
       </div>
     );
   }
 
   if (!isAuthenticated) {
-    return <Navigate to="/login" replace />;
+    if (isProduction) {
+      return (
+        <div className="flex flex-col items-center justify-center min-h-[60vh] w-full py-12 text-gray-500 space-y-3 font-sans">
+          <Loader2 className="w-8 h-8 animate-spin text-blue-600" />
+          <p className="text-sm font-medium">Mengalihkan ke Portal Login My-SUKA...</p>
+        </div>
+      );
+    }
+    return <Navigate to="/login" state={{ from: location }} replace />;
   }
 
-  return children;
+  return children ? children : <Outlet />;
 }

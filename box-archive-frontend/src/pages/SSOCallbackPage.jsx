@@ -1,25 +1,22 @@
 import React, { useEffect, useState, useRef } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import { authService } from "../services/api";
 import { useAuth } from "../context/AuthContext";
 
 export default function SSOCallbackPage() {
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
-  const { saveSession } = useAuth();
+  const { verifySession, isAuthenticated } = useAuth();
 
-  const [statusMessage, setStatusMessage] = useState("Memproses otentikasi My-SUKA SSO...");
+  const [statusMessage, setStatusMessage] = useState("Memverifikasi sesi otentikasi My-SUKA SSO...");
   const [error, setError] = useState(null);
 
-  const isExchangingRef = useRef(false);
+  const isProcessingRef = useRef(false);
 
   useEffect(() => {
-    const processCallback = async () => {
-      if (isExchangingRef.current) return;
-      isExchangingRef.current = true;
+    const handleCallback = async () => {
+      if (isProcessingRef.current) return;
+      isProcessingRef.current = true;
 
-      const code = searchParams.get("code");
-      const state = searchParams.get("state");
       const errorParam = searchParams.get("error");
       const errorDescription = searchParams.get("error_description");
 
@@ -28,50 +25,31 @@ export default function SSOCallbackPage() {
         return;
       }
 
-      if (!code || !state) {
-        setError("Parameter otentikasi tidak lengkap (missing code or state).");
-        return;
-      }
-
-      const savedState = sessionStorage.getItem("sso_state");
-      if (savedState && savedState !== state) {
-        setError("Peringatan Keamanan: State token tidak cocok (CSRF detected).");
-        return;
-      }
-
-      const savedVerifier = sessionStorage.getItem("sso_verifier") || "";
-
       try {
-        setStatusMessage("Menukarkan token otentikasi ke server Box Archive...");
+        setStatusMessage("Sinkronisasi sesi pengguna dengan server Box Archive...");
 
-        const data = await authService.exchangeCode(code, savedVerifier, state);
+        await verifySession();
 
-        saveSession(
-          data.access_token, 
-          data.role, 
-          data.mysuka_user_id, 
-          data.auth_source,
-          data.user_name || data.name || data.nama,
-          data.sid
-        );
-
-        sessionStorage.removeItem("sso_state");
-        sessionStorage.removeItem("sso_verifier");
-
-        setStatusMessage("Login berhasil! Mengalihkan ke dashboard...");
+        setStatusMessage("Otentikasi berhasil! Mengalihkan ke dashboard...");
         
         setTimeout(() => {
           navigate("/dashboard", { replace: true });
-        }, 600);
+        }, 500);
 
       } catch (err) {
-        console.error("SSO Exchange Error:", err);
-        setError(err.message || "Gagal melakukan penukaran token otentikasi.");
+        console.error("[SSO Callback] Sesi gagal diverifikasi:", err);
+        setError(err.message || "Gagal mengonfirmasi sesi otentikasi dengan server.");
       }
     };
 
-    processCallback();
-  }, [searchParams, navigate, saveSession]);
+    handleCallback();
+  }, [searchParams, navigate, verifySession]);
+
+  useEffect(() => {
+    if (isAuthenticated) {
+      navigate("/dashboard", { replace: true });
+    }
+  }, [isAuthenticated, navigate]);
 
   return (
     <div className="min-h-screen bg-slate-50 flex flex-col justify-center items-center p-4 font-sans">
@@ -101,7 +79,7 @@ export default function SSOCallbackPage() {
               </svg>
             </div>
             <h2 className="text-lg font-bold text-slate-800">Verifikasi Otentikasi</h2>
-            <p className="text-sm text-slate-500">{statusMessage}</p>
+            <p className="text-sm text-slate-500 animate-pulse">{statusMessage}</p>
           </div>
         ) : (
           <div className="space-y-4">
@@ -115,10 +93,17 @@ export default function SSOCallbackPage() {
               {error}
             </div>
             <button
-              onClick={() => navigate("/login", { replace: true })}
+              onClick={() => {
+                const isProduction = import.meta.env.PROD || import.meta.env.VITE_ENV === 'production';
+                if (isProduction) {
+                  window.location.href = "/archive/sso-start";
+                } else {
+                  navigate("/login", { replace: true });
+                }
+              }}
               className="w-full py-2.5 bg-slate-800 hover:bg-slate-900 text-white font-semibold rounded-xl text-sm transition-all"
             >
-              Kembali ke Halaman Login
+              Coba Login Kembali
             </button>
           </div>
         )}

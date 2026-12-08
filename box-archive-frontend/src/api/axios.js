@@ -1,7 +1,15 @@
 import axios from 'axios';
 
-const RAW_BASE_URL = import.meta.env.VITE_API_BASE_URL || "https://box-archivee-875j.vercel.app";
+const RAW_BASE_URL = import.meta.env.VITE_API_BASE_URL || "";
 export const API_BASE_URL = RAW_BASE_URL.replace(/\/$/, "");
+
+const getCookie = (name) => {
+  if (typeof document === 'undefined') return null;
+  const value = `; ${document.cookie}`;
+  const parts = value.split(`; ${name}=`);
+  if (parts.length === 2) return parts.pop().split(';').shift();
+  return null;
+};
 
 const api = axios.create({
   baseURL: `${API_BASE_URL}/api/v1`,
@@ -9,11 +17,13 @@ const api = axios.create({
     'Content-Type': 'application/json',
   },
   timeout: 30000,
+  withCredentials: true,
 });
 
 api.interceptors.request.use(
   (config) => {
-    const token = localStorage.getItem('access_token');
+    // Ambil token dari localStorage atau fallback ke Cookie access_token
+    const token = localStorage.getItem('access_token') || getCookie('access_token');
     if (token) {
       config.headers.Authorization = `Bearer ${token}`;
     }
@@ -33,7 +43,7 @@ api.interceptors.response.use(
   (response) => response,
   (error) => {
     if (error.response && error.response.status === 401) {
-      console.warn("[Axios Interceptor] Sesi tidak valid atau telah kedaluwarsa (401). Membersihkan penyimpanan lokal...");
+      console.warn("[Axios Interceptor] Sesi tidak valid atau telah kedaluwarsa (401). Membersihkan penyimpanan lokal & cookie...");
       
       localStorage.removeItem('access_token');
       localStorage.removeItem('user_role');
@@ -41,6 +51,10 @@ api.interceptors.response.use(
       localStorage.removeItem('auth_source');
       localStorage.removeItem('user_name');
       localStorage.removeItem('portal_sid');
+
+      if (typeof document !== 'undefined') {
+        document.cookie = 'access_token=; Max-Age=0; path=/;';
+      }
     }
     return Promise.reject(error);
   }
