@@ -113,15 +113,29 @@ def create_app(
             return_to = f"{base}/dashboard"
 
         r = RedirectResponse(tx["authorize_url"], status_code=302, headers={"Cache-Control": "no-store"})
+        
+        cookie_val = json.dumps({"state": tx["state"], "verifier": tx["verifier"], "return_to": return_to})
+
         r.set_cookie(
-            tx_cookie,
-            json.dumps({"state": tx["state"], "verifier": tx["verifier"], "return_to": return_to}),
+            "sso_tx",
+            cookie_val,
             max_age=300,
             httponly=True,
             secure=resolved_cfg.production,
             samesite="lax",
             path="/",
         )
+        
+        if resolved_cfg.production:
+            r.set_cookie(
+                "__Host-sso_tx",
+                cookie_val,
+                max_age=300,
+                httponly=True,
+                secure=True,
+                samesite="lax",
+                path="/",
+            )
         return r
 
     @app.get(f"{base}/sso-callback", tags=["Superapp SSO Handshake"])
@@ -158,7 +172,7 @@ def create_app(
             claims = resolved_verifier.verify_handoff(raw_jwt)
         except SsoError as err:
             logger.warning(f"[SSO Callback Failure] Exchange/Handoff ditolak: {err}")
-            return PlainTextResponse("Masuk gagal. Mulai lagi dari portal.", status_code=401, headers={"Cache-Control": "no-store"})
+            return PlainTextResponse(f"Masuk gagal ({err}). Mulai lagi dari portal.", status_code=401, headers={"Cache-Control": "no-store"})
 
         internal_user_id, display_nama = jit_provisioning_user(claims)
         role = (claims.role or "mahasiswa").lower()
