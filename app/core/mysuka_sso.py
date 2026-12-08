@@ -1,7 +1,7 @@
 """Kit keamanan SSO My-SUKA untuk backend layanan (Python / FastAPI / Starlette / Flask).
 
 Mematuhi Kontrak SSO Final v1.1.0: RS256, JWKS dengan kid wajib, iss, aud == client_id,
-typ (mysuka_sso / mysuka_widget / mysuka_backchannel_logout), service_id, sub UUID,
+typ (mysuka_sso / mysuka_widget / mysuka_backchannel_logout), service_id, sub,
 profile.status == "active", umur token maks 60 detik, jti sekali pakai, PKCE S256 + state,
 dan sinkronisasi sesi pusat.
 """
@@ -53,17 +53,29 @@ class SsoError(Exception):
     """Token/kode/konfigurasi tidak sah. Pesan aman untuk log (tanpa token); jangan diteruskan ke pengguna."""
 
 
+def _clean_url_str(url: str) -> str:
+    """Membersihkan spasi, duplikasi skema https://https://, dan trailing slash."""
+    if not url:
+        return ""
+    cleaned = url.strip()
+    while cleaned.startswith("https://https://") or cleaned.startswith("http://https://") or cleaned.startswith("http://http://"):
+        cleaned = re.sub(r"^(https?://)+", "https://", cleaned)
+    if not cleaned.startswith("http://") and not cleaned.startswith("https://"):
+        cleaned = "https://" + cleaned
+    return cleaned.rstrip("/")
+
+
 def _validate_url(name: str, url: str, production: bool) -> None:
     u = urlparse(url)
     if u.scheme not in ("https", "http") or not u.netloc:
-        raise SsoError(f"{name} bukan URL yang valid")
+        raise SsoError(f"{name} bukan URL yang valid: {url}")
     if production and u.scheme != "https" and u.hostname not in ("localhost", "127.0.0.1", "portal-api"):
-        raise SsoError(f"{name} wajib https di produksi")
+        raise SsoError(f"{name} wajib https di produksi: {url}")
 
 
 @dataclass(frozen=True)
 class SsoConfig:
-    service_id: str          # client_id layanan di portal, mis. "sukaketemu"
+    service_id: str          # client_id layanan di portal, mis. "archive"
     issuer: str              # MYSUKA_ISSUER / SSO_ISSUER
     jwks_url: str            # MYSUKA_JWKS_URL / SSO_JWKS_URL
     exchange_url: str        # {issuer}/api/sso/exchange
@@ -84,13 +96,20 @@ class SsoConfig:
     def from_env(cls, env: dict[str, str] | None = None) -> "SsoConfig":
         e = os.environ if env is None else env
         service_id = e.get("MYSUKA_CLIENT_ID") or e.get("SSO_SERVICE_ID") or ""
-        issuer = (e.get("MYSUKA_ISSUER") or e.get("SSO_ISSUER") or "").rstrip("/")
+        issuer = _clean_url_str(e.get("MYSUKA_ISSUER") or e.get("SSO_ISSUER") or "https://mysuka.web.id")
         client_secret = e.get("MYSUKA_CLIENT_SECRET") or e.get("SSO_CLIENT_SECRET") or ""
-        callback_url = e.get("MYSUKA_CALLBACK_URL") or e.get("SSO_CALLBACK_URL") or ""
-        jwks_url = e.get("MYSUKA_JWKS_URL") or e.get("SSO_JWKS_URL") or (f"{issuer}/.well-known/jwks.json" if issuer else "")
-        exchange_url = e.get("MYSUKA_EXCHANGE_URL") or e.get("SSO_EXCHANGE_URL") or (f"{issuer}/api/sso/exchange" if issuer else "")
-        check_url = e.get("MYSUKA_SESSION_CHECK_URL") or e.get("SSO_SESSION_CHECK_URL") or (f"{issuer}/api/sso/session/check" if issuer else "")
-        activity_url = e.get("MYSUKA_SESSION_ACTIVITY_URL") or e.get("SSO_SESSION_ACTIVITY_URL") or (f"{issuer}/api/sso/session/activity" if issuer else "")
+        
+        raw_callback = e.get("MYSUKA_CALLBACK_URL") or e.get("SSO_CALLBACK_URL") or ""
+        if not raw_callback:
+            frontend_url = _clean_url_str(e.get("FRONTEND_URL") or e.get("MYSUKA_FRONTEND_URL") or "https://box-archivee-mlzf.vercel.app")
+            raw_callback = f"{frontend_url}/archive/sso-callback"
+        
+        callback_url = _clean_url_str(raw_callback)
+        jwks_url = _clean_url_str(e.get("MYSUKA_JWKS_URL") or e.get("SSO_JWKS_URL") or (f"{issuer}/.well-known/jwks.json" if issuer else ""))
+        exchange_url = _clean_url_str(e.get("MYSUKA_EXCHANGE_URL") or e.get("SSO_EXCHANGE_URL") or (f"{issuer}/api/sso/exchange" if issuer else ""))
+        check_url = _clean_url_str(e.get("MYSUKA_SESSION_CHECK_URL") or e.get("SSO_SESSION_CHECK_URL") or (f"{issuer}/api/sso/session/check" if issuer else ""))
+        activity_url = _clean_url_str(e.get("MYSUKA_SESSION_ACTIVITY_URL") or e.get("SSO_SESSION_ACTIVITY_URL") or (f"{issuer}/api/sso/session/activity" if issuer else ""))
+        
         missing = [
             name
             for name, val in (
@@ -103,6 +122,7 @@ class SsoConfig:
         ]
         if missing:
             raise SsoError(f"environment belum lengkap: {', '.join(missing)}")
+            
         cfg = cls(
             service_id=service_id,
             issuer=issuer,
@@ -168,8 +188,7 @@ class RedisReplayCache:
 
 
 class SessionIndex:
-    """Memetakan `portal_sid` dan `sub` -> sesi lokal khusus `auth_source='mysuka'`, agar sesi lokal petugas
-    (`auth_source='local'`) tidak pernah ikut dicabut oleh back-channel logout."""
+    """Memetakan `portal_sid` dan `sub` -> sesi lokal khusus `auth_source='mysuka'`."""
 
     def __init__(self) -> None:
         self._lock = threading.Lock()
@@ -227,6 +246,7 @@ class SessionIndex:
             destroy(i)
         return len(ids)
 
+
 @dataclass(frozen=True)
 class Claims:
     sub: str
@@ -271,10 +291,21 @@ class Verifier:
             raise SsoError(f"token ditolak: {type(exc).__name__}") from exc
         except Exception as exc:  # noqa: BLE001
             raise SsoError(f"verifikasi gagal: {type(exc).__name__}") from exc
-        if payload["aud"] != self.cfg.service_id:
+
+        # Validasi aud fleksibel (string tunggal atau list)
+        aud = payload.get("aud")
+        if isinstance(aud, list):
+            if self.cfg.service_id not in aud:
+                raise SsoError("aud bukan layanan ini")
+        elif aud != self.cfg.service_id:
             raise SsoError("aud bukan layanan ini")
-        if not isinstance(payload["jti"], str) or not isinstance(payload["sub"], str) or not _UUID_RE.match(payload["sub"]):
+
+        # Validasi sub & jti
+        sub = payload.get("sub")
+        jti = payload.get("jti")
+        if not isinstance(jti, str) or not isinstance(sub, str) or not sub:
             raise SsoError("jti/sub tidak valid")
+
         if payload["iat"] > time.time() + LEEWAY:
             raise SsoError("iat di masa depan")
         if payload["exp"] - payload["iat"] > MAX_TOKEN_LIFETIME:
@@ -474,11 +505,11 @@ def session_cookie(cfg: SsoConfig, name: str = "session", path: str = "/") -> tu
 def security_headers(*, sensitive: bool = False, hsts: bool = True) -> dict[str, str]:
     h = {
         "X-Content-Type-Options": "nosniff",
-        "X-Frame-Options": "DENY",
+        "X-Frame-Options": "SAMEORIGIN",
         "Referrer-Policy": "same-origin" if sensitive else "strict-origin-when-cross-origin",
         "Permissions-Policy": "camera=(), microphone=(), geolocation=()",
         "Cross-Origin-Opener-Policy": "same-origin",
-        "Content-Security-Policy": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'",
+        "Content-Security-Policy": "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; base-uri 'self'; frame-ancestors 'self' https://mysuka.web.id; form-action 'self'",
     }
     if hsts:
         h["Strict-Transport-Security"] = "max-age=63072000; includeSubDomains"
