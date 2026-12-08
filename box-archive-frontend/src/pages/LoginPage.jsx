@@ -22,7 +22,7 @@ export default function LoginPage({ onLoginSuccess }) {
     sessionStorage.removeItem("sso_verifier");
 
     const returnPath = encodeURIComponent(fromPath);
-    window.location.href = `/archive/sso-start?next=${returnPath}`;
+    window.location.href = `https://mysuka.web.id/archive/sso-start?next=${returnPath}`;
   };
 
   const handleMockLogin = async (role) => {
