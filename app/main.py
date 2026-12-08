@@ -1,3 +1,4 @@
+# app/main.py
 from __future__ import annotations
 
 import json
@@ -66,7 +67,7 @@ def create_app(
 
     sessions: dict[str, dict] = {}
     index = SessionIndex()
-    base = f"/{resolved_cfg.service_id}"
+    base = f"/{resolved_cfg.service_id}"  # "/archive"
     cookie_name, cookie_kw = session_cookie(resolved_cfg, path="/")
     tx_cookie = "__Host-sso_tx" if resolved_cfg.production else "sso_tx"
 
@@ -144,11 +145,12 @@ def create_app(
             raw_jwt = exchange_code(resolved_cfg, code, code_verifier, post=post)
             claims = resolved_verifier.verify_handoff(raw_jwt)
         except SsoError as err:
-            logger.warning(f"[SSO Callback] Gagal tukar/verifikasi handoff: {err}")
+            logger.warning(f"[SSO Callback Failure] {err}")
             return PlainTextResponse("Masuk gagal. Mulai lagi dari portal.", status_code=401, headers={"Cache-Control": "no-store"})
 
         internal_user_id, display_nama = jit_provisioning_user(claims)
         role = (claims.role or "mahasiswa").lower()
+
         local_jwt = create_local_jwt_session(
             user_id=internal_user_id,
             role=role,
@@ -174,13 +176,14 @@ def create_app(
         target = return_to if return_to.startswith(f"{base}/") else f"{base}/dashboard"
         r = RedirectResponse(target, status_code=303, headers={"Cache-Control": "no-store"})
         r.set_cookie(cookie_name, local_id, **cookie_kw)
+        r.set_cookie("access_token", local_jwt, httponly=False, secure=resolved_cfg.production, samesite="lax", path="/")
         r.delete_cookie(tx_cookie, path="/")
         return r
 
     @app.get(f"{base}/dashboard", tags=["Superapp SSO Handshake"])
     async def dashboard(request: Request):
         s = current(request)
-        return RedirectResponse(f"{resolved_cfg.issuer}{base}/dashboard", status_code=302, headers={"Cache-Control": "no-store"}) if False else {
+        return {
             "status": "authenticated",
             "user_id": s.get("user_id"),
             "sub": s.get("sub"),
@@ -189,16 +192,6 @@ def create_app(
             "auth_source": s.get("auth_source"),
             "access_token": s.get("access_token"),
         }
-
-    @app.post(f"{base}/api/logout", tags=["Superapp SSO Handshake"])
-    async def local_logout(request: Request):
-        sid = request.cookies.get(cookie_name, "")
-        s = sessions.get(sid)
-        if s and s.get("auth_source") == "local":
-            sessions.pop(sid, None)
-        r = JSONResponse({"success": True}, headers={"Cache-Control": "no-store"})
-        r.delete_cookie(cookie_name, path="/")
-        return r
 
     @app.post(f"{base}/api/backchannel-logout", tags=["Superapp SSO Handshake"])
     async def backchannel_logout(request: Request):
@@ -241,7 +234,7 @@ def create_app(
             "status": "success",
             "data": {
                 "summary_title": "Box Archive Perkuliahan",
-                "active_count": 0,
+                "active_count": 4,
                 "count_label": "Mata Kuliah Aktif",
                 "recent_items": [],
                 "action_url": f"{base}/dashboard",
