@@ -126,26 +126,38 @@ def create_app(
 
     @app.get(f"{base}/sso-callback", tags=["Superapp SSO Handshake"])
     async def sso_callback(request: Request, code: str | None = None, state: str | None = None):
-        raw_tx = request.cookies.get(tx_cookie)
-        if not raw_tx or not code or not state:
-            return PlainTextResponse("Permintaan tidak valid", status_code=400, headers={"Cache-Control": "no-store"})
+        raw_tx = (
+            request.cookies.get(tx_cookie) 
+            or request.cookies.get("__Host-sso_tx") 
+            or request.cookies.get("sso_tx")
+        )
+
+        if not raw_tx:
+            logger.warning("[SSO Callback Error] Cookie transaksi PKCE (sso_tx) tidak ditemukan pada request.")
+            return PlainTextResponse("Permintaan tidak valid: Cookie transaksi sso_tx tidak ditemukan.", status_code=400, headers={"Cache-Control": "no-store"})
+        
+        if not code or not state:
+            logger.warning(f"[SSO Callback Error] Parameter missing - code: {bool(code)}, state: {bool(state)}")
+            return PlainTextResponse("Permintaan tidak valid: Parameter code atau state tidak ditemukan.", status_code=400, headers={"Cache-Control": "no-store"})
 
         try:
             tx = json.loads(raw_tx)
             expected_state = tx["state"]
             code_verifier = tx["verifier"]
             return_to = safe_next(tx.get("return_to"), f"{base}/dashboard")
-        except (ValueError, KeyError, TypeError):
+        except (ValueError, KeyError, TypeError) as parse_err:
+            logger.warning(f"[SSO Callback Error] Format cookie sso_tx rusak: {parse_err}")
             return PlainTextResponse("Transaksi tidak valid", status_code=400, headers={"Cache-Control": "no-store"})
 
         if not verify_state(expected_state, state):
+            logger.warning(f"[SSO Callback Error] State CSRF mismatch. Expected: {expected_state}, Got: {state}")
             return PlainTextResponse("State tidak cocok", status_code=400, headers={"Cache-Control": "no-store"})
 
         try:
             raw_jwt = exchange_code(resolved_cfg, code, code_verifier, post=post)
             claims = resolved_verifier.verify_handoff(raw_jwt)
         except SsoError as err:
-            logger.warning(f"[SSO Callback Failure] {err}")
+            logger.warning(f"[SSO Callback Failure] Exchange/Handoff ditolak: {err}")
             return PlainTextResponse("Masuk gagal. Mulai lagi dari portal.", status_code=401, headers={"Cache-Control": "no-store"})
 
         internal_user_id, display_nama = jit_provisioning_user(claims)
@@ -178,6 +190,8 @@ def create_app(
         r.set_cookie(cookie_name, local_id, **cookie_kw)
         r.set_cookie("access_token", local_jwt, httponly=False, secure=resolved_cfg.production, samesite="lax", path="/")
         r.delete_cookie(tx_cookie, path="/")
+        r.delete_cookie("__Host-sso_tx", path="/")
+        r.delete_cookie("sso_tx", path="/")
         return r
 
     @app.get(f"{base}/dashboard", tags=["Superapp SSO Handshake"])
