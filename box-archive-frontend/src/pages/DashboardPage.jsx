@@ -14,7 +14,7 @@ export default function DashboardPage({ user }) {
       setLoading(true);
       setError(null);
       const data = await courseService.getMyCourses();
-      setCourses(data);
+      setCourses(data || []);
     } catch (err) {
       console.error("[Dashboard] Error fetching courses:", err);
       setError(err.message || 'Gagal memuat daftar mata kuliah dari backend.');
@@ -29,7 +29,7 @@ export default function DashboardPage({ user }) {
 
   if (loading) {
     return (
-      <div className="flex flex-col items-center justify-center py-20 text-gray-500 space-y-3">
+      <div className="flex flex-col items-center justify-center py-20 text-gray-500 space-y-3 font-sans">
         <Loader2 className="w-8 h-8 animate-spin text-blue-600" />
         <p className="text-sm font-medium">Memuat data mata kuliah dari server...</p>
       </div>
@@ -38,7 +38,7 @@ export default function DashboardPage({ user }) {
 
   if (error) {
     return (
-      <div className="bg-red-50 border border-red-200 text-red-800 p-6 rounded-xl space-y-3 max-w-lg mx-auto my-10">
+      <div className="bg-red-50 border border-red-200 text-red-800 p-6 rounded-xl space-y-3 max-w-lg mx-auto my-10 font-sans">
         <div className="flex items-center gap-2 font-semibold text-sm">
           <AlertCircle className="w-5 h-5 text-red-600 shrink-0" />
           <span>Gagal Memuat Data</span>
@@ -55,12 +55,12 @@ export default function DashboardPage({ user }) {
   }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 font-sans">
       <div className="flex items-center justify-between border-b border-gray-200 pb-4">
         <div>
           <h2 className="text-2xl font-bold text-gray-900">Daftar Mata Kuliah</h2>
           <p className="text-sm text-gray-500">
-            Sesi perkuliahan aktif untuk <strong className="text-gray-700">{user?.name || 'Pengguna'}</strong>
+            Sesi perkuliahan aktif untuk <strong className="text-gray-700">{user?.name || user?.nama || 'Pengguna'}</strong>
           </p>
         </div>
         <button
@@ -83,7 +83,6 @@ export default function DashboardPage({ user }) {
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
           {courses.map((c, index) => {
-            // Pemetaan kunci presisi sesuai JSON backend:
             const idJadwal = c.jadwal_id || c.id_jadwal || c.id;
             const kodeMk = c.kode_matkul || c.kode_mk || 'INF-MK';
             const namaMatkul = c.nama_matkul || 'Mata Kuliah';
@@ -99,7 +98,7 @@ export default function DashboardPage({ user }) {
                     alert("ID Jadwal tidak ditemukan!");
                     return;
                   }
-                  navigate(`/archive/course/${idJadwal}`, { state: { courseData: c } });
+                  navigate(`/course/${idJadwal}`, { state: { courseData: c } });
                 }}
                 className="bg-white p-5 rounded-xl border border-gray-200 hover:border-blue-500 hover:shadow-md cursor-pointer transition flex flex-col justify-between space-y-4 group"
               >

@@ -1,8 +1,7 @@
-// src/components/LectureAudioUploader.jsx
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { UploadCloud, CheckCircle2, AlertCircle, Loader2, FileAudio } from 'lucide-react';
 import { useArchiveStatus } from '../hooks/useArchiveStatus';
-import { API_BASE_URL } from '../services/api';
+import { archiveService } from '../services/api';
 
 export default function LectureAudioUploader({ schedules = [], onProcessingComplete }) {
   const [selectedJadwal, setSelectedJadwal] = useState('');
@@ -13,7 +12,6 @@ export default function LectureAudioUploader({ schedules = [], onProcessingCompl
   const [archiveId, setArchiveId] = useState(null);
   const [uploadError, setUploadError] = useState(null);
 
-  // Custom Hook Polling Status Transkripsi
   const { statusData, isProcessing, error: pollingError } = useArchiveStatus(archiveId);
 
   const handleFileChange = (e) => {
@@ -38,21 +36,7 @@ export default function LectureAudioUploader({ schedules = [], onProcessingCompl
     formData.append('file', file);
 
     try {
-      const token = localStorage.getItem('access_token');
-      
-      // Menggunakan API_BASE_URL terpusat & Auth Header
-      const response = await fetch(`${API_BASE_URL}/api/v1/archives/process-ephemeral`, {
-        method: 'POST',
-        headers: token ? { 'Authorization': `Bearer ${token}` } : {},
-        body: formData
-      });
-
-      if (!response.ok) {
-        const errorDetail = await response.json().catch(() => ({}));
-        throw new Error(errorDetail.detail || errorDetail.message || 'Gagal mengunggah berkas audio.');
-      }
-
-      const result = await response.json();
+      const result = await archiveService.uploadAudio(formData);
       const newArchiveId = result.id_arsip || result.id_pertemuan || result.id;
       setArchiveId(newArchiveId);
     } catch (err) {
@@ -63,21 +47,20 @@ export default function LectureAudioUploader({ schedules = [], onProcessingCompl
     }
   };
 
-  // Normalisasi Nilai Status dari Backend
   const currentStatus = (statusData?.status_pemrosesan || statusData?.status || '').toLowerCase();
   const isCompleted = currentStatus === 'completed' || currentStatus === 'selesai';
-  const isFailed = currentStatus === 'failed' || currentStatus === 'gagal';
-  const isStillProcessing = currentStatus === 'pending' || currentStatus === 'processing' || isProcessing;
+  const isFailed = currentStatus === 'failed' || currentStatus === 'gagal' || Boolean(statusData?.error_log);
 
-  // Callback ke Parent Component saat Pemrosesan Selesai
-  React.useEffect(() => {
+  const isStillProcessing = !isFailed && !isCompleted && (currentStatus === 'pending' || currentStatus === 'processing' || isProcessing);
+
+  useEffect(() => {
     if (isCompleted && onProcessingComplete && archiveId) {
       onProcessingComplete(archiveId);
     }
   }, [isCompleted, archiveId, onProcessingComplete]);
 
   return (
-    <div className="max-w-2xl mx-auto p-6 bg-white rounded-xl shadow-md border border-gray-100">
+    <div className="max-w-2xl mx-auto p-6 bg-white rounded-xl shadow-md border border-gray-100 font-sans">
       <h2 className="text-xl font-bold text-gray-800 mb-4">Pengarsipan Audio Perkuliahan</h2>
 
       {/* STAGE 1: FORM INPUT & UPLOAD */}
@@ -161,10 +144,9 @@ export default function LectureAudioUploader({ schedules = [], onProcessingCompl
         </form>
       )}
 
-      {/* STAGE 2: STATUS INDIKATOR & REAL-TIME POLLING */}
       {archiveId && (
         <div className="py-8 text-center space-y-4">
-          {isStillProcessing && !isFailed ? (
+          {isStillProcessing ? (
             <div className="flex flex-col items-center space-y-3">
               <Loader2 className="w-12 h-12 text-blue-600 animate-spin" />
               <h3 className="text-lg font-semibold text-gray-800">Pemrosesan AI Sedang Berjalan...</h3>

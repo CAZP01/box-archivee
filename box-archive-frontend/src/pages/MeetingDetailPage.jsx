@@ -1,6 +1,7 @@
+// src/pages/MeetingDetailPage.jsx
 import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate, useLocation } from 'react-router-dom';
-import { ArrowLeft, FileText, Sparkles, Loader2, AlertCircle, Clock, BookOpen, Key } from 'lucide-react';
+import { ArrowLeft, FileText, Sparkles, Loader2, AlertCircle, Clock, BookOpen, Key, CheckSquare } from 'lucide-react';
 import { archiveService } from '../services/api';
 
 export default function MeetingDetailPage() {
@@ -18,7 +19,7 @@ export default function MeetingDetailPage() {
   const [archive, setArchive] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
-  const [activeTab, setActiveTab] = useState('summary'); // 'summary' | 'transcript'
+  const [activeTab, setActiveTab] = useState('summary');
 
   useEffect(() => {
     async function fetchArchiveData() {
@@ -39,22 +40,27 @@ export default function MeetingDetailPage() {
     fetchArchiveData();
   }, [idPertemuan]);
 
-  // Normalisasi data ringkasan AI & transkrip dari Supabase / Backend API
   const summaryData = archive?.ringkasan || archive?.summary_json || {};
-  const transcriptSegments = archive?.segmen_transkrip || archive?.transcript_segments || archive?.transkrip || [];
-  const fullTextTranscript = archive?.transkrip_teks || archive?.full_text || '';
+  
+  const transcriptSegments = Array.isArray(archive?.segmen_transkrip)
+    ? archive.segmen_transkrip
+    : Array.isArray(archive?.transcript_segments)
+    ? archive.transcript_segments
+    : [];
+
+  const fullTextTranscript = typeof archive?.transkrip === 'string'
+    ? archive.transkrip
+    : archive?.transkrip_teks || archive?.full_text || '';
 
   return (
-    <div className="space-y-6">
-      {/* Tombol Kembali */}
+    <div className="space-y-6 font-sans">
       <button
-        onClick={() => navigate(course?.id_jadwal ? `/archive/course/${course.id_jadwal}` : '/archive')}
-        className="flex items-center gap-2 text-sm text-gray-600 hover:text-gray-900 transition"
+        onClick={() => navigate(course?.id_jadwal ? `/course/${course.id_jadwal}` : '/dashboard')}
+        className="flex items-center gap-2 text-sm text-gray-600 hover:text-gray-900 transition font-medium"
       >
         <ArrowLeft size={16} /> Kembali ke {course?.nama_matkul || 'Daftar Pertemuan'}
       </button>
 
-      {/* Header Info Pertemuan */}
       <div className="bg-white p-6 rounded-xl border border-gray-200 shadow-sm space-y-2">
         <div className="flex items-center gap-2">
           <span className="text-xs font-semibold px-2.5 py-1 bg-blue-50 text-blue-700 rounded-md">
@@ -62,7 +68,7 @@ export default function MeetingDetailPage() {
           </span>
           {meeting.tanggal_pertemuan && (
             <span className="text-xs text-gray-400">
-              • {meeting.tanggal_pertemuan}
+              • {String(meeting.tanggal_pertemuan).split('T')[0]}
             </span>
           )}
         </div>
@@ -70,7 +76,6 @@ export default function MeetingDetailPage() {
         <p className="text-xs text-gray-500 font-mono">ID Sesi: {idPertemuan}</p>
       </div>
 
-      {/* Switcher Tab Navigasi */}
       <div className="flex border-b border-gray-200">
         <button
           onClick={() => setActiveTab('summary')}
@@ -94,11 +99,10 @@ export default function MeetingDetailPage() {
         </button>
       </div>
 
-      {/* Konten Halaman */}
       {loading ? (
         <div className="flex flex-col items-center justify-center py-16 text-gray-500 space-y-3">
           <Loader2 className="w-8 h-8 animate-spin text-blue-600" />
-          <p className="text-sm font-medium">Mengambil hasil analisis Groq & transkrip dari Supabase...</p>
+          <p className="text-sm font-medium">Mengambil hasil analisis Groq & transkrip dari server...</p>
         </div>
       ) : error ? (
         <div className="bg-amber-50 border border-amber-200 text-amber-900 p-6 rounded-xl space-y-2">
@@ -110,10 +114,8 @@ export default function MeetingDetailPage() {
         </div>
       ) : (
         <div className="bg-white p-6 rounded-xl border border-gray-200 shadow-sm">
-          {/* TAB 1: RINGKASAN AI */}
           {activeTab === 'summary' && (
             <div className="space-y-6">
-              {/* Ringkasan Eksekutif */}
               <div>
                 <h3 className="font-bold text-gray-900 text-base mb-2 flex items-center gap-2">
                   <BookOpen size={18} className="text-blue-600" /> Ringkasan Eksekutif
@@ -123,8 +125,7 @@ export default function MeetingDetailPage() {
                 </p>
               </div>
 
-              {/* Poin Kunci */}
-              {summaryData.poin_kunci?.length > 0 && (
+              {Array.isArray(summaryData.poin_kunci) && summaryData.poin_kunci.length > 0 && (
                 <div>
                   <h3 className="font-bold text-gray-900 text-base mb-3 flex items-center gap-2">
                     <Sparkles size={18} className="text-blue-600" /> Poin-Poin Utama Perkuliahan
@@ -140,8 +141,7 @@ export default function MeetingDetailPage() {
                 </div>
               )}
 
-              {/* Istilah Penting */}
-              {summaryData.istilah_kunci?.length > 0 && (
+              {Array.isArray(summaryData.istilah_kunci) && summaryData.istilah_kunci.length > 0 && (
                 <div>
                   <h3 className="font-bold text-gray-900 text-base mb-3 flex items-center gap-2">
                     <Key size={18} className="text-blue-600" /> Glosarium & Istilah Penting
@@ -156,15 +156,30 @@ export default function MeetingDetailPage() {
                   </div>
                 </div>
               )}
+
+              {Array.isArray(summaryData.rekomendasi_belajar) && summaryData.rekomendasi_belajar.length > 0 && (
+                <div>
+                  <h3 className="font-bold text-gray-900 text-base mb-3 flex items-center gap-2">
+                    <CheckSquare size={18} className="text-emerald-600" /> Rekomendasi Langkah Belajar
+                  </h3>
+                  <ul className="space-y-2 text-sm text-gray-700">
+                    {summaryData.rekomendasi_belajar.map((langkah, idx) => (
+                      <li key={idx} className="flex items-start gap-2 bg-emerald-50/50 p-3 rounded-lg border border-emerald-100">
+                        <span className="text-emerald-600 font-bold shrink-0">✓</span>
+                        <span>{langkah}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
             </div>
           )}
 
-          {/* TAB 2: TRANSKRIP LENGKAP */}
           {activeTab === 'transcript' && (
             <div className="space-y-4">
               <h3 className="font-bold text-gray-900 text-base mb-2">Transkrip Suara (Whisper AI)</h3>
               
-              {Array.isArray(transcriptSegments) && transcriptSegments.length > 0 ? (
+              {transcriptSegments.length > 0 ? (
                 <div className="space-y-2.5 max-h-[550px] overflow-y-auto pr-2">
                   {transcriptSegments.map((seg, idx) => {
                     const startSec = Math.floor(seg.start || 0);

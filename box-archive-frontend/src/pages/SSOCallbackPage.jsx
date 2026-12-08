@@ -3,15 +3,14 @@ import { useNavigate, useSearchParams } from "react-router-dom";
 import { authService } from "../services/api";
 import { useAuth } from "../context/AuthContext";
 
-export default function SSOCallback() {
+export default function SSOCallbackPage() {
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
   const { saveSession } = useAuth();
 
   const [statusMessage, setStatusMessage] = useState("Memproses otentikasi My-SUKA SSO...");
   const [error, setError] = useState(null);
-  
-  // Ref untuk mencegah pencetus ganda (React 18 StrictMode double-mount)
+
   const isExchangingRef = useRef(false);
 
   useEffect(() => {
@@ -23,49 +22,47 @@ export default function SSOCallback() {
       const state = searchParams.get("state");
       const errorParam = searchParams.get("error");
       const errorDescription = searchParams.get("error_description");
-      const data = await authService.exchangeCode(code, state);
-      saveSession(
-        data.access_token, 
-        data.role, 
-        data.mysuka_user_id, 
-        data.auth_source,
-        data.name || data.nama
-      );
 
-      // 1. Cek jika ada respons eror langsung dari IdP My-SUKA
       if (errorParam) {
         setError(`Otentikasi ditolak: ${errorDescription || errorParam}`);
         return;
       }
 
-      // 2. Validasi kelengkapan parameter callback
       if (!code || !state) {
         setError("Parameter otentikasi tidak lengkap (missing code or state).");
         return;
       }
 
-      // 3. Verifikasi PKCE State dengan nilai simpanan di sessionStorage
       const savedState = sessionStorage.getItem("sso_state");
       if (savedState && savedState !== state) {
         setError("Peringatan Keamanan: State token tidak cocok (CSRF detected).");
         return;
       }
 
+      const savedVerifier = sessionStorage.getItem("sso_verifier") || "";
+
       try {
         setStatusMessage("Menukarkan token otentikasi ke server Box Archive...");
-        
-        // 4. Kirim code dan state ke Backend FastAPI
-        await authService.exchangeCode(code, state);
 
-        // Hapus state sementara setelah sukses
+        const data = await authService.exchangeCode(code, savedVerifier, state);
+
+        saveSession(
+          data.access_token, 
+          data.role, 
+          data.mysuka_user_id, 
+          data.auth_source,
+          data.user_name || data.name || data.nama,
+          data.sid
+        );
+
         sessionStorage.removeItem("sso_state");
+        sessionStorage.removeItem("sso_verifier");
 
         setStatusMessage("Login berhasil! Mengalihkan ke dashboard...");
         
-        // Redireksi ke dashboard utama
         setTimeout(() => {
-          navigate("/archive/dashboard", { replace: true });
-        }, 800);
+          navigate("/dashboard", { replace: true });
+        }, 600);
 
       } catch (err) {
         console.error("SSO Exchange Error:", err);
@@ -74,7 +71,7 @@ export default function SSOCallback() {
     };
 
     processCallback();
-  }, [searchParams, navigate]);
+  }, [searchParams, navigate, saveSession]);
 
   return (
     <div className="min-h-screen bg-slate-50 flex flex-col justify-center items-center p-4 font-sans">

@@ -1,6 +1,3 @@
-// src/services/api.js
-
-// Export API_BASE_URL agar dapat diimpor langsung oleh komponen atau custom hooks
 export const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL || "https://box-archivee-875j.vercel.app").replace(/\/$/, "");
 
 const getAuthHeaders = (isFormData = false) => {
@@ -17,9 +14,6 @@ const getAuthHeaders = (isFormData = false) => {
   return headers;
 };
 
-// ==========================================
-// 1. AUTH SERVICE (SSO & MOCK LOGIN)
-// ==========================================
 export const authService = {
   async getSSOLaunchUrl() {
     try {
@@ -43,11 +37,15 @@ export const authService = {
     }
   },
 
-  async exchangeCode(code, state) {
+  async exchangeCode(code, code_verifier, state) {
     const response = await fetch(`${API_BASE_URL}/api/v1/auth/sso/exchange`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ code, state }),
+      body: JSON.stringify({ 
+        code, 
+        code_verifier: code_verifier || "", 
+        state: state || "" 
+      }),
     });
 
     if (!response.ok) {
@@ -59,15 +57,15 @@ export const authService = {
     }
 
     const data = await response.json();
-    localStorage.setItem("access_token", data.access_token);
-    localStorage.setItem("user_role", data.role);
-    localStorage.setItem("mysuka_user_id", data.mysuka_user_id);
-    if (data.name || data.nama) {
-      localStorage.setItem("user_name", data.name || data.nama);
-    }
-    if (data.auth_source) {
-      localStorage.setItem("auth_source", data.auth_source);
-    }
+    
+    if (data.access_token) localStorage.setItem("access_token", data.access_token);
+    if (data.role) localStorage.setItem("user_role", data.role);
+    if (data.mysuka_user_id) localStorage.setItem("mysuka_user_id", data.mysuka_user_id);
+    
+    const displayName = data.user_name || data.name || data.nama;
+    if (displayName) localStorage.setItem("user_name", displayName);
+    if (data.auth_source) localStorage.setItem("auth_source", data.auth_source);
+    if (data.sid) localStorage.setItem("portal_sid", data.sid);
 
     return data;
   },
@@ -96,7 +94,7 @@ export const authService = {
     localStorage.setItem("access_token", data.access_token);
     localStorage.setItem("user_role", data.role);
     localStorage.setItem("mysuka_user_id", data.mysuka_user_id);
-    localStorage.setItem("user_name", data.name || name);
+    localStorage.setItem("user_name", data.user_name || data.name || name);
     if (data.auth_source) {
       localStorage.setItem("auth_source", data.auth_source);
     }
@@ -110,7 +108,9 @@ export const authService = {
     localStorage.removeItem("mysuka_user_id");
     localStorage.removeItem("auth_source");
     localStorage.removeItem("user_name");
+    localStorage.removeItem("portal_sid");
     sessionStorage.removeItem("sso_state");
+    sessionStorage.removeItem("sso_verifier");
   },
 
   isAuthenticated() {
@@ -118,9 +118,6 @@ export const authService = {
   },
 };
 
-// ==========================================
-// 2. COURSE SERVICE
-// ==========================================
 export const courseService = {
   async getMyCourses(tahunAjaran = "2026-2027") {
     const url = `${API_BASE_URL}/api/v1/courses/my-courses?tahun_ajaran=${encodeURIComponent(tahunAjaran)}`;
@@ -139,9 +136,6 @@ export const courseService = {
   },
 };
 
-// ==========================================
-// 3. MEETING SERVICE
-// ==========================================
 export const meetingService = {
   async getMeetingsBySchedule(idJadwal) {
     const response = await fetch(`${API_BASE_URL}/api/v1/meetings/schedule/${idJadwal}`, {
@@ -158,14 +152,11 @@ export const meetingService = {
   },
 };
 
-// ==========================================
-// 4. ARCHIVE SERVICE (UPLOAD, POLLING, DETAIL)
-// ==========================================
 export const archiveService = {
   async uploadAudio(formData) {
     const response = await fetch(`${API_BASE_URL}/api/v1/archives/process-ephemeral`, {
       method: "POST",
-      headers: getAuthHeaders(true), // isFormData=true agar browser otomatis membuat multipart boundary
+      headers: getAuthHeaders(true), // isFormData=true agar browser membuat multipart boundary
       body: formData,
     });
 
@@ -186,6 +177,20 @@ export const archiveService = {
     if (!response.ok) {
       const errorData = await response.json().catch(() => ({}));
       throw new Error(errorData.detail || "Gagal mengecek status pemrosesan arsip.");
+    }
+
+    return await response.json();
+  },
+
+  async getDetail(archiveId) {
+    const response = await fetch(`${API_BASE_URL}/api/v1/archives/${archiveId}`, {
+      method: "GET",
+      headers: getAuthHeaders(),
+    });
+
+    if (!response.ok) {
+      const errorData = await response.json().catch(() => ({}));
+      throw new Error(errorData.detail || "Gagal mengambil detail arsip perkuliahan.");
     }
 
     return await response.json();

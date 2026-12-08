@@ -2,15 +2,21 @@ import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import { MessageSquare, Upload, ArrowLeft, Calendar, CheckCircle2, Clock, Loader2, AlertCircle } from 'lucide-react';
 import { meetingService } from '../services/api';
+import { useAuth } from '../context/AuthContext';
 import LectureAudioUploader from '../components/LectureAudioUploader';
 
-export default function CourseDetailPage({ userRole }) {
+export default function CourseDetailPage({ userRole: propUserRole }) {
   const { idJadwal } = useParams();
   const navigate = useNavigate();
   const location = useLocation();
+  const { user } = useAuth();
+
+  const currentRole = (propUserRole || user?.role || 'mahasiswa').toLowerCase();
+
   const course = location.state?.courseData || { 
     jadwal_id: idJadwal, 
-    nama_matkul: 'Detail Mata Kuliah' };
+    nama_matkul: 'Detail Mata Kuliah' 
+  };
   
   const [meetings, setMeetings] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -22,7 +28,7 @@ export default function CourseDetailPage({ userRole }) {
       setLoading(true);
       setError(null);
       const data = await meetingService.getMeetingsBySchedule(idJadwal);
-      setMeetings(data);
+      setMeetings(data || []);
     } catch (err) {
       console.error("[CourseDetail] Error fetching meetings:", err);
       setError(err.message || 'Gagal mengambil daftar pertemuan perkuliahan.');
@@ -38,29 +44,26 @@ export default function CourseDetailPage({ userRole }) {
   }, [idJadwal]);
 
   return (
-    <div className="space-y-6">
-      {/* Tombol Navigasi Kembali */}
+    <div className="space-y-6 font-sans">
       <button 
-        onClick={() => navigate('/archive')} 
-        className="flex items-center gap-2 text-sm text-gray-600 hover:text-gray-900 transition"
+        onClick={() => navigate('/dashboard')} 
+        className="flex items-center gap-2 text-sm text-gray-600 hover:text-gray-900 transition font-medium"
       >
         <ArrowLeft size={16} /> Kembali ke Dashboard
       </button>
 
-      {/* Info Header Mata Kuliah */}
       <div className="bg-white p-6 rounded-xl border border-gray-200 shadow-sm space-y-1">
-        <span className="text-xs font-semibold px-2.5 py-1 bg-blue-50 text-blue-700 rounded-md">
-            {course.kode_matkul || course.kode_mk || 'INF-MK'}
+        <span className="text-xs font-semibold px-2.5 py-1 bg-blue-50 text-blue-700 rounded-md inline-block">
+          {course.kode_matkul || course.kode_mk || 'INF-MK'}
         </span>
         <h2 className="text-2xl font-bold text-gray-900 mt-2">{course.nama_matkul || 'Mata Kuliah'}</h2>
         <p className="text-xs text-gray-500">
-          ID Jadwal: {idJadwal} {course.hari && `• ${course.hari}, ${course.jam}`}
+          ID Jadwal: <span className="font-mono">{idJadwal}</span> {course.hari && `• ${course.hari}, ${course.jam}`}
         </p>
       </div>
 
-      {/* SEGMEN ATAS: BERDASARKAN PERAN (MAHASISWA VS DOSEN) */}
       <div className="bg-blue-50 p-6 rounded-xl border border-blue-100 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        {userRole === 'mahasiswa' ? (
+        {currentRole === 'mahasiswa' ? (
           <>
             <div>
               <h3 className="font-semibold text-blue-900">Asisten Diskusi Perkuliahan</h3>
@@ -89,14 +92,13 @@ export default function CourseDetailPage({ userRole }) {
         )}
       </div>
 
-      {/* SEGMEN BAWAH: DAFTAR PERTEMUAN */}
       <div className="space-y-4">
         <h3 className="text-lg font-bold text-gray-800">Daftar Pertemuan Perkuliahan</h3>
 
         {loading ? (
           <div className="flex flex-col items-center justify-center py-12 text-gray-500 space-y-2">
             <Loader2 className="w-7 h-7 animate-spin text-blue-600" />
-            <p className="text-sm">Memuat daftar pertemuan dari Supabase...</p>
+            <p className="text-sm">Memuat daftar pertemuan dari server...</p>
           </div>
         ) : error ? (
           <div className="bg-red-50 border border-red-200 text-red-800 p-4 rounded-xl flex items-center gap-2 text-xs">
@@ -117,7 +119,7 @@ export default function CourseDetailPage({ userRole }) {
               return (
                 <div
                   key={idPertemuan}
-                  onClick={() => navigate(`/archive/meeting/${idPertemuan}`, { state: { meetingData: m, courseData: course } })}
+                  onClick={() => navigate(`/meeting/${idPertemuan}`, { state: { meetingData: m, courseData: course } })}
                   className="bg-white p-5 rounded-xl border border-gray-200 hover:border-blue-400 hover:shadow-md cursor-pointer transition space-y-3 group"
                 >
                   <div className="flex items-center justify-between">
@@ -126,7 +128,7 @@ export default function CourseDetailPage({ userRole }) {
                     </span>
                     <span className={`text-xs font-medium flex items-center gap-1 ${statusSelesai ? 'text-emerald-600' : 'text-amber-600'}`}>
                       {statusSelesai ? <CheckCircle2 size={14} /> : <Clock size={14} />}
-                      {m.status || 'Selesai'}
+                      {m.status || 'Terjadwal'}
                     </span>
                   </div>
 
@@ -136,7 +138,7 @@ export default function CourseDetailPage({ userRole }) {
 
                   <div className="pt-2 border-t border-gray-100 flex items-center justify-between text-xs text-gray-500">
                     <span className="flex items-center gap-1">
-                      <Calendar size={14} /> {m.tanggal_pertemuan || 'Tanggal Terjadwal'}
+                      <Calendar size={14} /> {m.tanggal_pertemuan ? String(m.tanggal_pertemuan).split('T')[0] : 'Tanggal Terjadwal'}
                     </span>
                     <span className="text-blue-600 font-medium group-hover:translate-x-1 transition-transform inline-block">
                       Buka Transkrip &rarr;
@@ -149,7 +151,6 @@ export default function CourseDetailPage({ userRole }) {
         )}
       </div>
 
-      {/* MODAL UPLOAD AUDIO UNTUK DOSEN */}
       {showUploadModal && (
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-50">
           <div className="bg-white rounded-xl w-full max-w-xl p-6 relative shadow-xl">
@@ -157,13 +158,13 @@ export default function CourseDetailPage({ userRole }) {
               onClick={() => setShowUploadModal(false)}
               className="absolute top-4 right-4 text-gray-400 hover:text-gray-600 text-xl font-bold"
             >
-              ×
+              x
             </button>
             <LectureAudioUploader
               schedules={[{ id_jadwal: idJadwal, nama_matkul: course.nama_matkul }]}
               onProcessingComplete={() => {
                 setShowUploadModal(false);
-                fetchMeetings(); // Refresh list pertemuan setelah upload selesai
+                fetchMeetings();
               }}
             />
           </div>

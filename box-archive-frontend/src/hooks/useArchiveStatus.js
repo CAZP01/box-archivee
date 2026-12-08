@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { archiveService } from '../services/api';
 
 export function useArchiveStatus(archiveId) {
   const [statusData, setStatusData] = useState(null);
@@ -6,38 +7,56 @@ export function useArchiveStatus(archiveId) {
   const [error, setError] = useState(null);
 
   useEffect(() => {
-    if (!archiveId) return;
+    if (!archiveId) {
+      setIsProcessing(false);
+      setStatusData(null);
+      return;
+    }
 
     setIsProcessing(true);
     setError(null);
 
+    let intervalId = null;
+
     const checkStatus = async () => {
       try {
-        const response = await fetch(`http://localhost:8000/api/v1/archives/status/${archiveId}`);
-        if (!response.ok) throw new Error('Gagal mengambil status arsip.');
-        
-        const data = await response.json();
+        const data = await archiveService.getStatus(archiveId);
         setStatusData(data);
 
-        // Hentikan polling jika pemrosesan AI selesai atau gagal
-        if (data.status_pemrosesan === 'completed' || data.status_pemrosesan === 'failed') {
+        const currentStatus = (data?.status_pemrosesan || data?.status || '').toLowerCase();
+        const isTerminal = 
+          currentStatus === 'completed' || 
+          currentStatus === 'selesai' || 
+          currentStatus === 'failed' || 
+          currentStatus === 'gagal';
+
+        if (isTerminal) {
           setIsProcessing(false);
+          if (intervalId) {
+            clearInterval(intervalId);
+          }
         }
       } catch (err) {
-        setError(err.message);
+        console.error('[useArchiveStatus] Polling Error:', err);
+        setError(err.message || 'Gagal mengecek status pemrosesan arsip.');
         setIsProcessing(false);
+        if (intervalId) {
+          clearInterval(intervalId);
+        }
       }
     };
 
-    // Panggilan pertama seketika
     checkStatus();
 
-    // Set interval polling setiap 3 detik
-    const intervalId = setInterval(() => {
+    intervalId = setInterval(() => {
       checkStatus();
     }, 3000);
 
-    return () => clearInterval(intervalId);
+    return () => {
+      if (intervalId) {
+        clearInterval(intervalId);
+      }
+    };
   }, [archiveId]);
 
   return { statusData, isProcessing, error };
