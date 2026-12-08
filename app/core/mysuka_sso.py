@@ -264,7 +264,43 @@ class Verifier:
         cfg.validate()
         self.cfg = cfg
         self.replay = replay or MemoryReplayCache()
-        self._jwks = jwks_client or PyJWKClient(cfg.jwks_url, cache_keys=True, lifespan=3600, timeout=10)
+        # Header User-Agent agar tidak diblokir oleh WAF/Cloudflare mysuka.web.id
+        headers = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) BoxArchive/1.1.0"}
+        self._jwks = jwks_client or PyJWKClient(
+            cfg.jwks_url, 
+            cache_keys=True, 
+            lifespan=3600, 
+            timeout=10,
+            headers=headers
+        )
+
+    def _get_signing_key_httpx_fallback(self, token: str):
+        """Fallback jika PyJWKClient (urllib) diblokir: ambil JWKS menggunakan httpx."""
+        import httpx
+        from jwt import PyJWKSet
+        
+        try:
+            res = httpx.get(
+                self.cfg.jwks_url, 
+                timeout=10.0, 
+                headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) BoxArchive/1.1.0"}
+            )
+            if res.status_code != 200:
+                raise SsoError(f"Gagal mengambil JWKS via httpx (HTTP {res.status_code})")
+            
+            jwks_data = res.json()
+            jwk_set = PyJWKSet.from_dict(jwks_data)
+            
+            header = jwt.get_unverified_header(token)
+            kid = header.get("kid")
+            for jwk in jwk_set.keys:
+                if jwk.key_id == kid:
+                    return jwk.key
+            raise SsoError(f"Key ID (kid '{kid}') tidak ditemukan pada JWKS Superapp")
+        except Exception as exc:
+            if isinstance(exc, SsoError):
+                raise
+            raise SsoError(f"Fallback JWKS httpx gagal: {type(exc).__name__} - {exc}") from exc
 
     def _decode(self, token: str) -> dict[str, Any]:
         if not isinstance(token, str) or not token or len(token) > 8192:
@@ -275,7 +311,14 @@ class Verifier:
                 raise SsoError("Algoritma bukan RS256")
             if not isinstance(header.get("kid"), str) or not header["kid"]:
                 raise SsoError("Attribute kid tidak valid")
-            key = self._jwks.get_signing_key_from_jwt(token).key
+            
+            # Coba ambil signing key via PyJWKClient (urllib)
+            try:
+                key = self._jwks.get_signing_key_from_jwt(token).key
+            except Exception:
+                # Fallback ke httpx jika PyJWKClient mengalami koneksi error/403
+                key = self._get_signing_key_httpx_fallback(token)
+
             payload = jwt.decode(
                 token,
                 key,
@@ -292,7 +335,7 @@ class Verifier:
         except Exception as exc:  # noqa: BLE001
             raise SsoError(f"Verifikasi gagal: {type(exc).__name__}") from exc
 
-        # Validasi aud fleksibel (string tunggal atau array)
+        # Validasi aud fleksibel (string atau array)
         aud = payload.get("aud")
         if isinstance(aud, list):
             if self.cfg.service_id not in aud:
@@ -300,7 +343,6 @@ class Verifier:
         elif aud != self.cfg.service_id:
             raise SsoError("Audience (aud) bukan layanan ini")
 
-        # Validasi jti dan sub (menerima UUID maupun NIM/NIP string)
         sub = payload.get("sub")
         jti = payload.get("jti")
         if not isinstance(jti, str) or not isinstance(sub, str) or not sub.strip():
