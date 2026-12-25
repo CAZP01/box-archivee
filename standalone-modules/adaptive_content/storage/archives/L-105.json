@@ -1,0 +1,23 @@
+{
+  "session_id": "L-105",
+  "course_name": "Pemrograman Web",
+  "lecture_title": "Autentikasi JWT pada Ekosistem SuperApp",
+  "transkrip": "Pada pertemuan ini kita membedah struktur JSON Web Token atau JWT. JWT terdiri atas tiga bagian yaitu Header, Payload yang berisi claims seperti sub, role, dan exp, serta Signature untuk memverifikasi keaslian token. Dalam ekosistem SuperApp kampus, portal utama bertindak sebagai penerbit token Single Sign-On yang kemudian diverifikasi oleh setiap layanan mikro. Perlu diingat bahwa payload JWT hanya di-encode Base64Url bukan dienkripsi secara bawaan, sehingga data sensitif seperti kata sandi tidak boleh diletakkan di dalam payload.",
+  "ringkasan": {
+    "poin_utama_materi": [
+      "JWT terdiri atas Header, Payload (claims seperti sub, role, exp), dan Signature.",
+      "Single Sign-On SuperApp menerbitkan token yang diverifikasi oleh setiap layanan mikro."
+    ],
+    "sesi_tanya_jawab": [
+      "Pertanyaan: Apakah payload JWT terenkripsi? | Jawaban: Tidak secara bawaan, payload hanya di-encode Base64Url sehingga data sensitif tidak boleh disimpan di dalamnya."
+    ],
+    "tugas": [
+      "Implementasikan middleware verifikasi role berbasis claim JWT pada endpoint FastAPI."
+    ]
+  },
+  "metadata": {
+    "source": "demo_seed_pameran",
+    "kode_matkul": "IF3101",
+    "dosen": "Dr. Siti Aminah"
+  }
+}

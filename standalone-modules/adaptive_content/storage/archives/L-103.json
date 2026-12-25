@@ -1,0 +1,24 @@
+{
+  "session_id": "L-103",
+  "course_name": "Kecerdasan Buatan",
+  "lecture_title": "Retrieval-Augmented Generation",
+  "transkrip": "Hari ini kita membahas Retrieval-Augmented Generation atau RAG. Model bahasa besar atau LLM memiliki batas pengetahuan dan berisiko berhalusinasi, sehingga kita menyisipkan potongan konteks hasil pencarian semantik dari vector store sebelum model menyusun jawaban. Proses utamanya mencakup chunking dokumen dengan overlap yang tepat, mengubah teks menjadi vector embedding, lalu melakukan similarity search pada basis data vektor seperti ChromaDB atau pgvector. Sistem RAG yang andal wajib memiliki guardrail agar menolak menjawab jika bukti tidak ditemukan dalam dokumen sumber.",
+  "ringkasan": {
+    "poin_utama_materi": [
+      "RAG menggabungkan pencarian konteks dari vector store dengan generasi jawaban LLM.",
+      "Strategi chunking dan overlap menentukan relevansi konteks yang diambil.",
+      "Sistem wajib menandai jawaban di luar konteks jika tidak ditemukan bukti pada dokumen."
+    ],
+    "sesi_tanya_jawab": [
+      "Pertanyaan: Kapan memakai RAG dibanding fine-tuning? | Jawaban: Saat jawaban harus merujuk pada dokumen terbaru dan terverifikasi."
+    ],
+    "tugas": [
+      "Rangkum satu paper tentang evaluasi RAG (maksimal 2 halaman, deadline 8 Des 2026)."
+    ]
+  },
+  "metadata": {
+    "source": "demo_seed_pameran",
+    "kode_matkul": "IF3305",
+    "dosen": "Dr. Rina Wulandari"
+  }
+}
