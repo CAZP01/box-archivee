@@ -132,6 +132,7 @@ export const AuthProvider = ({ children }) => {
         setUser(resolvedUser);
         setAuthSource(resolvedSource);
         applyThemeByAuthSource(resolvedSource);
+        localStorage.setItem('auth_source', resolvedSource);
 
         if (extractedToken) {
           saveSession(

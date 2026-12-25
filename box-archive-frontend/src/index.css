@@ -1,49 +1,52 @@
 @import "tailwindcss";
 
-/* Palet & Tipografi sesuai Panduan Design Sistem Website SuperApp */
+/* Gaya asli layanan tetap di :root (akses langsung / sesi lokal) */
 :root {
-  --app-primary: #155E38;
-  --app-primary-hover: #0F4A2C;
-  --app-primary-soft: #E4F1E8;
-  --app-primary-text-soft: #0F4A2C;
+  --app-primary: #2563EB;
+  --app-primary-hover: #1D4ED8;
+  --app-primary-soft: #EFF6FF;
+  --app-primary-text-soft: #1D4ED8;
   --app-on-primary: #FFFFFF;
-  --app-secondary: #C59B27;
-  --app-secondary-text: #7A5A00;
-  --app-bg: #F8FAFC;
+  --app-secondary: #D97706;
+  --app-secondary-text: #92400E;
+  --app-bg: #F1F5F9;
   --app-surface: #FFFFFF;
-  --app-surface-muted: #F1F6F3;
-  --app-sidebar-bg: #F4F9F6;
-  --app-text: #14261B;
-  --app-text-muted: #44574B;
-  --app-border: #DCE7E0;
-  --app-border-control: #769080;
-  --app-focus: #1C5DA8;
-  --app-status-new: #5E6E63;
-  --app-info: #1C5DA8;
-  --app-success: #1B7A43;
-  --app-success-soft: #E4F1E8;
-  --app-warning: #A8540A;
-  --app-warning-soft: #FBF0E4;
-  --app-danger: #B3261E;
+  --app-surface-muted: #F8FAFC;
+  --app-sidebar-bg: #FFFFFF;
+  --app-text: #0F172A;
+  --app-text-muted: #475569;
+  --app-border: #E2E8F0;
+  --app-border-control: #94A3B8;
+  --app-focus: #2563EB;
+  --app-status-new: #64748B;
+  --app-info: #2563EB;
+  --app-success: #15803D;
+  --app-success-soft: #DCFCE7;
+  --app-warning: #B45309;
+  --app-warning-soft: #FEF3C7;
+  --app-danger: #B91C1C;
   --app-danger-soft: #FEF2F2;
-  --app-font: "Plus Jakarta Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --app-font: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --app-radius-sm: 6px;
-  --app-radius-md: 10px;
-  --app-radius-lg: 16px;
+  --app-radius-md: 8px;
+  --app-radius-lg: 12px;
+  --app-elevation-1: 0 1px 3px rgba(15, 23, 42, 0.06), 0 4px 12px rgba(15, 23, 42, 0.04);
+  --app-elevation-2: 0 10px 24px rgba(15, 23, 42, 0.1), 0 3px 8px rgba(15, 23, 42, 0.06);
+  --app-motion-base: 180ms;
   --app-ease-spring: cubic-bezier(0.22, 1, 0.36, 1);
   --app-ease-out: cubic-bezier(0.2, 0, 0, 1);
 }
 
-/* Context-Aware Theming: override aktif HANYA saat auth_source === "mysuka" */
+/* Override aktif HANYA saat diakses lewat My-SUKA (auth_source === "mysuka") */
 [data-theme="mysuka"] {
   --app-primary: var(--ms-color-primary, #155E38);
   --app-primary-hover: var(--ms-color-primary-dark, #0F4A2C);
   --app-primary-soft: var(--ms-color-primary-soft, #E4F1E8);
-  --app-primary-text-soft: var(--ms-color-primary, #155E38);
+  --app-primary-text-soft: var(--ms-color-primary-dark, #0F4A2C);
   --app-on-primary: var(--ms-color-text-on-primary, #FFFFFF);
   --app-secondary: var(--ms-color-secondary, #C59B27);
   --app-secondary-text: var(--ms-color-secondary-text-on-light, #7A5A00);
-  --app-bg: color-mix(in srgb, var(--ms-color-primary-soft, #E4F1E8) 28%, var(--ms-color-background, #F8FAFC));
+  --app-bg: var(--ms-color-background, #F8FAFC);
   --app-surface: var(--ms-color-surface, #FFFFFF);
   --app-surface-muted: color-mix(in srgb, var(--ms-color-primary-soft, #E4F1E8) 45%, var(--ms-color-background, #F8FAFC));
   --app-sidebar-bg: var(--ms-color-surface, #FFFFFF);
@@ -58,11 +61,14 @@
   --app-warning: var(--ms-color-warning, #A8540A);
   --app-warning-soft: var(--ms-color-warning-soft, #FBF0E4);
   --app-danger: var(--ms-color-danger, #B3261E);
-  --app-danger-soft: #fef2f2;
+  --app-danger-soft: #FEF2F2;
   --app-font: var(--ms-font, "Plus Jakarta Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif);
   --app-radius-sm: var(--ms-radius-sm, 6px);
   --app-radius-md: var(--ms-radius-md, 10px);
   --app-radius-lg: var(--ms-radius-lg, 16px);
+  --app-elevation-1: var(--ms-elevation-1, 0 1px 3px rgba(20, 38, 27, 0.08));
+  --app-elevation-2: var(--ms-elevation-2, 0 10px 24px rgba(20, 38, 27, 0.12));
+  --app-motion-base: var(--ms-motion-base, 200ms);
 }
 
 @layer base {
@@ -80,13 +86,9 @@
   }
 
   [data-theme="mysuka"] body {
-    padding-top: var(--ms-navbar-height, 64px);
-  }
-
-  @media (max-width: 767px) {
-    [data-theme="mysuka"] body {
-      padding-top: var(--ms-navbar-height-mobile, 56px);
-    }
+    background-color: var(--ms-color-background, #F8FAFC);
+    color: var(--ms-color-text, #14261B);
+    font-family: var(--ms-font, "Plus Jakarta Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif);
   }
 
   a[href],
@@ -177,48 +179,37 @@
 }
 
 .app-card-interactive {
-  box-shadow:
-    0 1px 2px rgba(15, 23, 42, 0.05),
-    0 4px 12px rgba(15, 23, 42, 0.05),
-    inset 0 1px 0 rgba(255, 255, 255, 0.85);
+  box-shadow: var(--app-elevation-1);
   border-bottom-width: 3px !important;
   transition:
-    transform 260ms var(--app-ease-spring),
-    box-shadow 260ms var(--app-ease-spring),
-    border-color 180ms var(--app-ease-out),
-    background-color 180ms var(--app-ease-out);
+    transform var(--app-motion-base) var(--app-ease-spring),
+    box-shadow var(--app-motion-base) var(--app-ease-spring),
+    border-color var(--app-motion-base) var(--app-ease-out),
+    background-color var(--app-motion-base) var(--app-ease-out);
 }
 
 .app-card-interactive:hover {
   transform: translateY(-3px);
   border-color: var(--app-primary) !important;
-  box-shadow:
-    0 10px 24px rgba(15, 23, 42, 0.1),
-    0 3px 8px rgba(15, 23, 42, 0.06),
-    inset 0 1px 0 rgba(255, 255, 255, 0.9);
+  box-shadow: var(--app-elevation-2);
 }
 
 .app-card-interactive:active {
   transform: translateY(1px);
-  box-shadow:
-    0 1px 3px rgba(15, 23, 42, 0.08),
-    inset 0 1px 0 rgba(255, 255, 255, 0.7);
+  box-shadow: var(--app-elevation-1);
 }
 
 .app-card-volume {
-  box-shadow:
-    0 1px 3px rgba(15, 23, 42, 0.05),
-    0 6px 16px rgba(15, 23, 42, 0.05),
-    inset 0 1px 0 rgba(255, 255, 255, 0.85);
+  box-shadow: var(--app-elevation-1);
   border-bottom-width: 2px;
 }
 
 .app-btn {
   transition:
-    transform 160ms var(--app-ease-spring),
-    background-color 160ms var(--app-ease-out),
-    opacity 160ms var(--app-ease-out),
-    box-shadow 180ms var(--app-ease-out);
+    transform var(--app-motion-base) var(--app-ease-spring),
+    background-color var(--app-motion-base) var(--app-ease-out),
+    opacity var(--app-motion-base) var(--app-ease-out),
+    box-shadow var(--app-motion-base) var(--app-ease-out);
 }
 
 .app-btn:hover:not(:disabled) {

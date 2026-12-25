@@ -11,6 +11,7 @@ import {
   PanelLeftOpen,
   Menu,
   X,
+  ArrowLeft,
 } from 'lucide-react';
 
 function getInitials(name) {
@@ -243,23 +244,40 @@ export default function DashboardLayout({ children }) {
           )}
         </div>
 
-        {!isMySuka && (
-          <button
-            type="button"
-            onClick={handleLogout}
-            aria-label="Logout"
+        {isMySuka && (
+          <a
+            href="https://mysuka.web.id"
+            aria-label="Kembali ke Portal My-SUKA"
+            title={isCompact ? 'Kembali ke My-SUKA' : undefined}
             className={`app-btn app-btn-secondary w-full flex items-center ${isCompact ? 'justify-center px-2' : 'gap-2.5 px-3'} min-h-[44px] text-xs font-semibold border`}
             style={{
-              backgroundColor: 'var(--app-surface-muted)',
-              color: 'var(--app-text)',
+              backgroundColor: 'var(--app-primary-soft)',
+              color: 'var(--app-primary-text-soft)',
               borderColor: 'var(--app-border)',
               borderRadius: 'var(--app-radius-sm)',
             }}
           >
-            <LogOut size={15} className="shrink-0" aria-hidden="true" />
-            {!isCompact && <span>Logout</span>}
-          </button>
+            <ArrowLeft size={15} className="shrink-0" aria-hidden="true" />
+            {!isCompact && <span>Kembali ke My-SUKA</span>}
+          </a>
         )}
+
+        <button
+          type="button"
+          onClick={handleLogout}
+          aria-label="Logout"
+          title={isCompact ? 'Logout' : undefined}
+          className={`app-btn app-btn-secondary w-full flex items-center ${isCompact ? 'justify-center px-2' : 'gap-2.5 px-3'} min-h-[44px] text-xs font-semibold border`}
+          style={{
+            backgroundColor: 'var(--app-surface-muted)',
+            color: 'var(--app-text)',
+            borderColor: 'var(--app-border)',
+            borderRadius: 'var(--app-radius-sm)',
+          }}
+        >
+          <LogOut size={15} className="shrink-0" aria-hidden="true" />
+          {!isCompact && <span>Logout</span>}
+        </button>
       </div>
     </div>
   );
@@ -273,22 +291,10 @@ export default function DashboardLayout({ children }) {
         fontFamily: 'var(--app-font)',
       }}
     >
-      {/* Navbar My-SUKA saat mode mysuka */}
-      {isMySuka && (
-        <superapp-navbar
-          active-app="archive"
-          auth-source="mysuka"
-          user-name={displayName}
-          user-role={displayRole}
-          portal-url="https://mysuka.web.id"
-        />
-      )}
-
       {/* Top Bar Mobile untuk buka Sidebar */}
       <div
-        className="md:hidden flex items-center justify-between px-4 h-14 border-b sticky z-30"
+        className="md:hidden flex items-center justify-between px-4 h-14 border-b sticky top-0 z-30"
         style={{
-          top: isMySuka ? '56px' : '0px',
           backgroundColor: 'var(--app-surface)',
           borderColor: 'var(--app-border)',
         }}
@@ -319,9 +325,9 @@ export default function DashboardLayout({ children }) {
 
       {/* Sidebar Kiri Desktop */}
       <aside
-        className={`hidden md:flex flex-col shrink-0 border-r app-sidebar sticky ${
-          isMySuka ? 'top-16 h-[calc(100vh-4rem)]' : 'top-0 h-screen'
-        } ${collapsed ? 'w-[76px]' : 'w-64'}`}
+        className={`hidden md:flex flex-col shrink-0 border-r app-sidebar sticky top-0 h-screen ${
+          collapsed ? 'w-[76px]' : 'w-64'
+        }`}
         style={{
           backgroundColor: 'var(--app-sidebar-bg, var(--app-surface))',
           borderColor: 'var(--app-border)',
@@ -333,7 +339,7 @@ export default function DashboardLayout({ children }) {
       {/* Drawer Sidebar Mobile */}
       {mobileOpen && (
         <div
-          className={`md:hidden fixed inset-x-0 bottom-0 z-50 flex ${isMySuka ? 'top-14' : 'top-0'}`}
+          className="md:hidden fixed inset-0 z-50 flex"
           role="dialog"
           aria-modal="true"
           aria-label="Menu navigasi Box Archive"

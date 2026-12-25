@@ -196,46 +196,72 @@ export default function LectureAudioUploader({ schedules = [], onProcessingCompl
         <div className="py-8 text-center space-y-4">
           {isStillProcessing ? (
             <div className="flex flex-col items-center space-y-3">
-              <Loader2 className="w-12 h-12 text-blue-600 animate-spin" />
-              <h3 className="text-lg font-semibold text-gray-800">Pemrosesan AI Sedang Berjalan...</h3>
-              <p className="text-sm text-gray-500 max-w-md">
+              <Loader2 className="w-12 h-12 animate-spin" style={{ color: 'var(--app-info)' }} aria-hidden="true" />
+              <h3 className="text-lg font-semibold" style={{ color: 'var(--app-text)' }}>
+                Pemrosesan AI Sedang Berjalan...
+              </h3>
+              <p className="text-sm max-w-md" style={{ color: 'var(--app-text-muted)' }}>
                 Groq Whisper sedang mentranskripsikan audio dan model LLM mengekstrak poin penting serta ringkasan perkuliahan.
               </p>
-              <div className="inline-flex items-center gap-2 px-3 py-1 bg-blue-50 text-blue-700 rounded-full text-xs font-medium">
+              <div
+                className="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-medium"
+                style={{
+                  backgroundColor: 'var(--app-primary-soft)',
+                  color: 'var(--app-primary-text-soft)',
+                }}
+              >
                 Pertemuan Ke-{statusData?.pertemuan_ke || 1} • Status: {currentStatus || 'Processing'}
               </div>
             </div>
           ) : isCompleted ? (
             <div className="flex flex-col items-center space-y-3">
-              <CheckCircle2 className="w-12 h-12 text-emerald-500" />
-              <h3 className="text-lg font-bold text-gray-800">Pengarsipan Berhasil Selesai!</h3>
-              <p className="text-sm text-gray-600">
+              <CheckCircle2 className="w-12 h-12" style={{ color: 'var(--app-success)' }} aria-hidden="true" />
+              <h3 className="text-lg font-bold" style={{ color: 'var(--app-text)' }}>
+                Pengarsipan Berhasil Selesai!
+              </h3>
+              <p className="text-sm" style={{ color: 'var(--app-text-muted)' }}>
                 Transkrip dan ringkasan AI telah tersimpan di basis data Supabase.
               </p>
               <button
+                type="button"
                 onClick={() => {
                   setArchiveId(null);
                   setFile(null);
                   setTopik('');
                 }}
-                className="mt-2 px-4 py-2 bg-gray-100 hover:bg-gray-200 text-gray-700 font-medium rounded-lg text-sm transition"
+                className="app-btn app-btn-secondary mt-2 px-4 min-h-[44px] font-medium border text-sm"
+                style={{
+                  backgroundColor: 'var(--app-surface-muted)',
+                  borderColor: 'var(--app-border)',
+                  color: 'var(--app-text)',
+                  borderRadius: 'var(--app-radius-sm)',
+                }}
               >
                 Unggah Audio Lain
               </button>
             </div>
           ) : (
             <div className="flex flex-col items-center space-y-3">
-              <AlertCircle className="w-12 h-12 text-red-500" />
-              <h3 className="text-lg font-semibold text-gray-800">Gagal Memproses Audio</h3>
-              <p className="text-sm text-red-600 max-w-md">
+              <AlertCircle className="w-12 h-12" style={{ color: 'var(--app-danger)' }} aria-hidden="true" />
+              <h3 className="text-lg font-semibold" style={{ color: 'var(--app-text)' }}>
+                Gagal Memproses Audio
+              </h3>
+              <p className="text-sm max-w-md" style={{ color: 'var(--app-danger)' }}>
                 {pollingError || statusData?.error_log || 'Terjadi kesalahan pada pipeline AI server.'}
               </p>
               <button
+                type="button"
                 onClick={() => {
                   setArchiveId(null);
                   setUploading(false);
                 }}
-                className="px-4 py-2 bg-red-50 hover:bg-red-100 text-red-700 font-medium rounded-lg text-sm transition"
+                className="app-btn px-4 min-h-[44px] font-medium border text-sm"
+                style={{
+                  backgroundColor: 'var(--app-danger-soft)',
+                  borderColor: 'var(--app-danger)',
+                  color: 'var(--app-danger)',
+                  borderRadius: 'var(--app-radius-sm)',
+                }}
               >
                 Coba Unggah Ulang
               </button>
