@@ -1,0 +1,25 @@
+{
+  "session_id": "L-101",
+  "course_name": "Pemrograman Web",
+  "lecture_title": "REST API dengan FastAPI",
+  "transkrip": "Selamat pagi semuanya. Hari ini kita membahas perancangan REST API dengan FastAPI. REST memakai metode HTTP seperti GET, POST, PUT, PATCH, dan DELETE untuk mengelola resource secara konsisten. Di FastAPI, validasi request dan response dilakukan otomatis menggunakan skema Pydantic sehingga kesalahan tipe data langsung tertangkap sebelum masuk ke logika bisnis. Selain itu, FastAPI menyediakan Dependency Injection untuk mempermudah autentikasi JWT, manajemen sesi database, dan pengujian endpoint. Untuk operasi I/O seperti query database atau pemanggilan API eksternal, kita menggunakan async def agar server tetap non-blocking.",
+  "ringkasan": {
+    "poin_utama_materi": [
+      "REST memakai metode HTTP (GET, POST, PUT, PATCH, DELETE) untuk operasi sumber daya.",
+      "FastAPI memvalidasi request dan response secara otomatis melalui skema Pydantic.",
+      "Dependency injection mempermudah autentikasi JWT dan pengujian endpoint."
+    ],
+    "sesi_tanya_jawab": [
+      "Pertanyaan: Apa beda PUT dan PATCH? | Jawaban: PUT mengganti seluruh resource, sedangkan PATCH mengubah sebagian field.",
+      "Pertanyaan: Mengapa memakai async def? | Jawaban: Untuk operasi I/O non-blocking seperti query database atau pemanggilan API eksternal."
+    ],
+    "tugas": [
+      "Buat 3 endpoint CRUD untuk resource buku beserta validasi Pydantic (deadline 10 Des 2026)."
+    ]
+  },
+  "metadata": {
+    "source": "demo_seed_pameran",
+    "kode_matkul": "IF3101",
+    "dosen": "Dr. Siti Aminah"
+  }
+}
