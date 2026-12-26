@@ -31,11 +31,10 @@ export default function SSOCallbackPage() {
         await verifySession();
 
         setStatusMessage("Otentikasi berhasil! Mengalihkan ke dashboard...");
-        
+
         setTimeout(() => {
           navigate("/dashboard", { replace: true });
         }, 500);
-
       } catch (err) {
         console.error("[SSO Callback] Sesi gagal diverifikasi:", err);
         setError(err.message || "Gagal mengonfirmasi sesi otentikasi dengan server.");
@@ -52,16 +51,35 @@ export default function SSOCallbackPage() {
   }, [isAuthenticated, navigate]);
 
   return (
-    <div className="min-h-screen bg-slate-50 flex flex-col justify-center items-center p-4 font-sans">
-      <div className="max-w-md w-full bg-white rounded-2xl shadow-xl border border-slate-100 p-8 text-center">
+    <div
+      className="min-h-screen flex flex-col justify-center items-center p-4"
+      style={{
+        backgroundColor: "var(--app-bg)",
+        color: "var(--app-text)",
+        fontFamily: "var(--app-font)",
+      }}
+    >
+      <div
+        className="max-w-md w-full shadow-xl border p-8 text-center"
+        style={{
+          backgroundColor: "var(--app-surface)",
+          borderColor: "var(--app-border)",
+          borderRadius: "var(--app-radius-lg)",
+        }}
+      >
         {!error ? (
           <div className="space-y-4">
-            <div className="w-16 h-16 bg-sky-50 rounded-full flex items-center justify-center mx-auto">
+            <div
+              className="w-16 h-16 rounded-full flex items-center justify-center mx-auto"
+              style={{ backgroundColor: "var(--app-primary-soft)" }}
+            >
               <svg
-                className="animate-spin h-8 w-8 text-sky-600"
+                className="animate-spin h-8 w-8"
+                style={{ color: "var(--app-primary)" }}
                 xmlns="http://www.w3.org/2000/svg"
                 fill="none"
                 viewBox="0 0 24 24"
+                aria-hidden="true"
               >
                 <circle
                   className="opacity-25"
@@ -78,30 +96,65 @@ export default function SSOCallbackPage() {
                 ></path>
               </svg>
             </div>
-            <h2 className="text-lg font-bold text-slate-800">Verifikasi Otentikasi</h2>
-            <p className="text-sm text-slate-500 animate-pulse">{statusMessage}</p>
+            <h1 className="text-lg font-bold" style={{ color: "var(--app-text)" }}>
+              Verifikasi Otentikasi
+            </h1>
+            <p className="text-sm" style={{ color: "var(--app-text-muted)" }}>
+              {statusMessage}
+            </p>
           </div>
         ) : (
           <div className="space-y-4">
-            <div className="w-16 h-16 bg-red-50 rounded-full flex items-center justify-center mx-auto">
-              <svg className="w-8 h-8 text-red-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+            <div
+              className="w-16 h-16 rounded-full flex items-center justify-center mx-auto"
+              style={{ backgroundColor: "var(--app-danger-soft)" }}
+            >
+              <svg
+                className="w-8 h-8"
+                style={{ color: "var(--app-danger)" }}
+                fill="none"
+                stroke="currentColor"
+                viewBox="0 0 24 24"
+                aria-hidden="true"
+              >
+                <path
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  strokeWidth={2}
+                  d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"
+                />
               </svg>
             </div>
-            <h2 className="text-lg font-bold text-slate-800">Proses Login Gagal</h2>
-            <div className="p-3 bg-red-50 border border-red-200 rounded-lg text-xs text-red-700 text-left overflow-auto">
+            <h1 className="text-lg font-bold" style={{ color: "var(--app-text)" }}>
+              Proses Login Gagal
+            </h1>
+            <div
+              className="p-3 border text-xs text-left overflow-auto"
+              style={{
+                backgroundColor: "var(--app-danger-soft)",
+                borderColor: "var(--app-danger)",
+                color: "var(--app-danger)",
+                borderRadius: "var(--app-radius-sm)",
+              }}
+            >
               {error}
             </div>
             <button
+              type="button"
               onClick={() => {
-                const isProduction = import.meta.env.PROD || import.meta.env.VITE_ENV === 'production';
+                const isProduction = import.meta.env.PROD || import.meta.env.VITE_ENV === "production";
                 if (isProduction) {
                   window.location.href = "/archive/sso-start";
                 } else {
                   navigate("/login", { replace: true });
                 }
               }}
-              className="w-full py-2.5 bg-slate-800 hover:bg-slate-900 text-white font-semibold rounded-xl text-sm transition-all"
+              className="w-full min-h-[44px] font-semibold text-sm transition-opacity hover:opacity-90"
+              style={{
+                backgroundColor: "var(--app-primary)",
+                color: "var(--app-on-primary)",
+                borderRadius: "var(--app-radius-md)",
+              }}
             >
               Coba Login Kembali
             </button>

@@ -95,8 +95,8 @@ export const authService = {
 
     if (!response.ok) {
       const errorData = await response.json().catch(() => ({}));
-      const detailMsg = typeof errorData.detail === "string" 
-        ? errorData.detail 
+      const detailMsg = typeof errorData.detail === "string"
+        ? errorData.detail
         : JSON.stringify(errorData.detail || "HTTP Error " + response.status);
       throw new Error(`Mock Login Gagal: ${detailMsg}`);
     }
@@ -109,7 +109,7 @@ export const authService = {
     if (data.auth_source) {
       localStorage.setItem("auth_source", data.auth_source);
     }
-    
+
     return data;
   },
 

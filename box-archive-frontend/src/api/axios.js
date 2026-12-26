@@ -54,6 +54,7 @@ api.interceptors.response.use(
 
       if (typeof document !== 'undefined') {
         document.cookie = 'access_token=; Max-Age=0; path=/;';
+        delete document.documentElement.dataset.theme;
       }
     }
     return Promise.reject(error);

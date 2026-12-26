@@ -40,9 +40,14 @@ export default function LogoutPage() {
   }, [authSource, logoutLocal, navigate]);
 
   return (
-    <div className="flex flex-col items-center justify-center py-20 text-slate-500 space-y-3 font-sans min-h-[60vh]">
-      <Loader2 className="w-8 h-8 animate-spin text-sky-600" />
-      <p className="text-sm font-medium text-slate-700">Mengakhiri sesi dan mengalihkan halaman...</p>
+    <div
+      className="flex flex-col items-center justify-center py-20 space-y-3 min-h-[60vh]"
+      style={{ color: 'var(--app-text-muted)', fontFamily: 'var(--app-font)' }}
+    >
+      <Loader2 className="w-8 h-8 animate-spin" style={{ color: 'var(--app-primary)' }} aria-hidden="true" />
+      <p className="text-sm font-medium" style={{ color: 'var(--app-text)' }}>
+        Mengakhiri sesi dan mengalihkan halaman...
+      </p>
     </div>
   );
 }

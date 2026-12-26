@@ -18,9 +18,12 @@ export default function ProtectedRoute({ children }) {
 
   if (loading) {
     return (
-      <div className="flex flex-col items-center justify-center min-h-[60vh] w-full py-12 text-gray-500 space-y-3 font-sans">
-        <Loader2 className="w-8 h-8 animate-spin text-blue-600" />
-        <p className="text-sm font-medium animate-pulse">Memverifikasi sesi My-SUKA SSO...</p>
+      <div
+        className="flex flex-col items-center justify-center min-h-[60vh] w-full py-12 space-y-3"
+        style={{ color: 'var(--app-text-muted)', fontFamily: 'var(--app-font)' }}
+      >
+        <Loader2 className="w-8 h-8 animate-spin" style={{ color: 'var(--app-primary)' }} aria-hidden="true" />
+        <p className="text-sm font-medium">Memverifikasi sesi My-SUKA SSO...</p>
       </div>
     );
   }
@@ -28,8 +31,11 @@ export default function ProtectedRoute({ children }) {
   if (!isAuthenticated) {
     if (isProduction) {
       return (
-        <div className="flex flex-col items-center justify-center min-h-[60vh] w-full py-12 text-gray-500 space-y-3 font-sans">
-          <Loader2 className="w-8 h-8 animate-spin text-blue-600" />
+        <div
+          className="flex flex-col items-center justify-center min-h-[60vh] w-full py-12 space-y-3"
+          style={{ color: 'var(--app-text-muted)', fontFamily: 'var(--app-font)' }}
+        >
+          <Loader2 className="w-8 h-8 animate-spin" style={{ color: 'var(--app-primary)' }} aria-hidden="true" />
           <p className="text-sm font-medium">Mengalihkan ke Portal Login My-SUKA...</p>
         </div>
       );

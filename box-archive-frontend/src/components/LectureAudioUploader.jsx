@@ -60,25 +60,50 @@ export default function LectureAudioUploader({ schedules = [], onProcessingCompl
   }, [isCompleted, archiveId, onProcessingComplete]);
 
   return (
-    <div className="max-w-2xl mx-auto p-6 bg-white rounded-xl shadow-md border border-gray-100 font-sans">
-      <h2 className="text-xl font-bold text-gray-800 mb-4">Pengarsipan Audio Perkuliahan</h2>
+    <div
+      className="max-w-2xl mx-auto p-6"
+      style={{
+        backgroundColor: 'var(--app-surface)',
+        borderRadius: 'var(--app-radius-md)',
+      }}
+    >
+      <h2 className="text-xl font-bold mb-4" style={{ color: 'var(--app-text)' }}>
+        Pengarsipan Audio Perkuliahan
+      </h2>
 
       {/* STAGE 1: FORM INPUT & UPLOAD */}
       {!archiveId && (
         <form onSubmit={handleSubmit} className="space-y-4">
           {uploadError && (
-            <div className="p-3 text-sm text-red-700 bg-red-50 rounded-lg flex items-center gap-2">
-              <AlertCircle size={18} className="shrink-0" />
+            <div
+              className="p-3 text-sm flex items-center gap-2 border"
+              style={{
+                backgroundColor: 'var(--app-danger-soft)',
+                borderColor: 'var(--app-danger)',
+                color: 'var(--app-danger)',
+                borderRadius: 'var(--app-radius-sm)',
+              }}
+            >
+              <AlertCircle size={18} className="shrink-0" aria-hidden="true" />
               <span>{uploadError}</span>
             </div>
           )}
 
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">Jadwal Kuliah</label>
+            <label htmlFor="upload-jadwal" className="block text-sm font-medium mb-1" style={{ color: 'var(--app-text)' }}>
+              Jadwal Kuliah
+            </label>
             <select
+              id="upload-jadwal"
               value={selectedJadwal}
               onChange={(e) => setSelectedJadwal(e.target.value)}
-              className="w-full p-2.5 bg-gray-50 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:outline-none text-gray-800 text-sm"
+              className="w-full p-2.5 border text-sm"
+              style={{
+                backgroundColor: 'var(--app-surface-muted)',
+                borderColor: 'var(--app-border-control)',
+                color: 'var(--app-text)',
+                borderRadius: 'var(--app-radius-sm)',
+              }}
             >
               <option value="">-- Pilih Jadwal Perkuliahan --</option>
               {schedules.map((s, idx) => {
@@ -93,35 +118,53 @@ export default function LectureAudioUploader({ schedules = [], onProcessingCompl
           </div>
 
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">Topik Pertemuan</label>
+            <label htmlFor="upload-topik" className="block text-sm font-medium mb-1" style={{ color: 'var(--app-text)' }}>
+              Topik Pertemuan
+            </label>
             <input
+              id="upload-topik"
               type="text"
               placeholder="Contoh: Implementasi SSO RS256 & Microservices"
               value={topik}
               onChange={(e) => setTopik(e.target.value)}
-              className="w-full p-2.5 bg-gray-50 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:outline-none text-gray-800 text-sm"
+              className="w-full p-2.5 border text-sm"
+              style={{
+                backgroundColor: 'var(--app-surface-muted)',
+                borderColor: 'var(--app-border-control)',
+                color: 'var(--app-text)',
+                borderRadius: 'var(--app-radius-sm)',
+              }}
             />
           </div>
 
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">
+            <label htmlFor="upload-audio-file" className="block text-sm font-medium mb-1" style={{ color: 'var(--app-text)' }}>
               Berkas Audio Perkuliahan (.mp3 / .m4a / .wav)
             </label>
-            <div className="relative border-2 border-dashed border-gray-300 rounded-lg p-6 text-center hover:border-blue-500 transition-colors">
+            <div
+              className="relative border-2 border-dashed p-6 text-center transition-colors"
+              style={{
+                borderColor: 'var(--app-border-control)',
+                borderRadius: 'var(--app-radius-sm)',
+              }}
+            >
               <input
+                id="upload-audio-file"
                 type="file"
                 accept="audio/*"
                 onChange={handleFileChange}
                 className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
               />
               <div className="flex flex-col items-center justify-center space-y-2">
-                <UploadCloud className="w-10 h-10 text-gray-400" />
+                <UploadCloud className="w-10 h-10" style={{ color: 'var(--app-text-muted)' }} aria-hidden="true" />
                 {file ? (
-                  <p className="text-sm font-medium text-blue-600 flex items-center gap-1">
-                    <FileAudio size={16} /> {file.name}
+                  <p className="text-sm font-medium flex items-center gap-1" style={{ color: 'var(--app-primary)' }}>
+                    <FileAudio size={16} aria-hidden="true" /> {file.name}
                   </p>
                 ) : (
-                  <p className="text-sm text-gray-500">Klik atau seret file audio ke area ini</p>
+                  <p className="text-sm" style={{ color: 'var(--app-text-muted)' }}>
+                    Klik atau seret file audio ke area ini
+                  </p>
                 )}
               </div>
             </div>
@@ -130,11 +173,16 @@ export default function LectureAudioUploader({ schedules = [], onProcessingCompl
           <button
             type="submit"
             disabled={uploading}
-            className="w-full py-3 bg-blue-600 hover:bg-blue-700 text-white font-semibold rounded-lg shadow transition duration-200 flex items-center justify-center gap-2 disabled:opacity-50 text-sm"
+            className="app-btn w-full min-h-[44px] font-semibold shadow flex items-center justify-center gap-2 disabled:opacity-50 text-sm hover:opacity-90"
+            style={{
+              backgroundColor: 'var(--app-primary)',
+              color: 'var(--app-on-primary)',
+              borderRadius: 'var(--app-radius-sm)',
+            }}
           >
             {uploading ? (
               <>
-                <Loader2 className="animate-spin" size={18} />
+                <Loader2 className="animate-spin" size={18} aria-hidden="true" />
                 <span>Mengirim Audio...</span>
               </>
             ) : (
@@ -148,46 +196,72 @@ export default function LectureAudioUploader({ schedules = [], onProcessingCompl
         <div className="py-8 text-center space-y-4">
           {isStillProcessing ? (
             <div className="flex flex-col items-center space-y-3">
-              <Loader2 className="w-12 h-12 text-blue-600 animate-spin" />
-              <h3 className="text-lg font-semibold text-gray-800">Pemrosesan AI Sedang Berjalan...</h3>
-              <p className="text-sm text-gray-500 max-w-md">
+              <Loader2 className="w-12 h-12 animate-spin" style={{ color: 'var(--app-info)' }} aria-hidden="true" />
+              <h3 className="text-lg font-semibold" style={{ color: 'var(--app-text)' }}>
+                Pemrosesan AI Sedang Berjalan...
+              </h3>
+              <p className="text-sm max-w-md" style={{ color: 'var(--app-text-muted)' }}>
                 Groq Whisper sedang mentranskripsikan audio dan model LLM mengekstrak poin penting serta ringkasan perkuliahan.
               </p>
-              <div className="inline-flex items-center gap-2 px-3 py-1 bg-blue-50 text-blue-700 rounded-full text-xs font-medium">
+              <div
+                className="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-medium"
+                style={{
+                  backgroundColor: 'var(--app-primary-soft)',
+                  color: 'var(--app-primary-text-soft)',
+                }}
+              >
                 Pertemuan Ke-{statusData?.pertemuan_ke || 1} • Status: {currentStatus || 'Processing'}
               </div>
             </div>
           ) : isCompleted ? (
             <div className="flex flex-col items-center space-y-3">
-              <CheckCircle2 className="w-12 h-12 text-emerald-500" />
-              <h3 className="text-lg font-bold text-gray-800">Pengarsipan Berhasil Selesai!</h3>
-              <p className="text-sm text-gray-600">
+              <CheckCircle2 className="w-12 h-12" style={{ color: 'var(--app-success)' }} aria-hidden="true" />
+              <h3 className="text-lg font-bold" style={{ color: 'var(--app-text)' }}>
+                Pengarsipan Berhasil Selesai!
+              </h3>
+              <p className="text-sm" style={{ color: 'var(--app-text-muted)' }}>
                 Transkrip dan ringkasan AI telah tersimpan di basis data Supabase.
               </p>
               <button
+                type="button"
                 onClick={() => {
                   setArchiveId(null);
                   setFile(null);
                   setTopik('');
                 }}
-                className="mt-2 px-4 py-2 bg-gray-100 hover:bg-gray-200 text-gray-700 font-medium rounded-lg text-sm transition"
+                className="app-btn app-btn-secondary mt-2 px-4 min-h-[44px] font-medium border text-sm"
+                style={{
+                  backgroundColor: 'var(--app-surface-muted)',
+                  borderColor: 'var(--app-border)',
+                  color: 'var(--app-text)',
+                  borderRadius: 'var(--app-radius-sm)',
+                }}
               >
                 Unggah Audio Lain
               </button>
             </div>
           ) : (
             <div className="flex flex-col items-center space-y-3">
-              <AlertCircle className="w-12 h-12 text-red-500" />
-              <h3 className="text-lg font-semibold text-gray-800">Gagal Memproses Audio</h3>
-              <p className="text-sm text-red-600 max-w-md">
+              <AlertCircle className="w-12 h-12" style={{ color: 'var(--app-danger)' }} aria-hidden="true" />
+              <h3 className="text-lg font-semibold" style={{ color: 'var(--app-text)' }}>
+                Gagal Memproses Audio
+              </h3>
+              <p className="text-sm max-w-md" style={{ color: 'var(--app-danger)' }}>
                 {pollingError || statusData?.error_log || 'Terjadi kesalahan pada pipeline AI server.'}
               </p>
               <button
+                type="button"
                 onClick={() => {
                   setArchiveId(null);
                   setUploading(false);
                 }}
-                className="px-4 py-2 bg-red-50 hover:bg-red-100 text-red-700 font-medium rounded-lg text-sm transition"
+                className="app-btn px-4 min-h-[44px] font-medium border text-sm"
+                style={{
+                  backgroundColor: 'var(--app-danger-soft)',
+                  borderColor: 'var(--app-danger)',
+                  color: 'var(--app-danger)',
+                  borderRadius: 'var(--app-radius-sm)',
+                }}
               >
                 Coba Unggah Ulang
               </button>

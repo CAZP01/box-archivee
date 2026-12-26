@@ -1,1 +1,277 @@
 @import "tailwindcss";
+
+/* Gaya asli layanan tetap di :root (akses langsung / sesi lokal) */
+:root {
+  --app-primary: #2563EB;
+  --app-primary-hover: #1D4ED8;
+  --app-primary-soft: #EFF6FF;
+  --app-primary-text-soft: #1D4ED8;
+  --app-on-primary: #FFFFFF;
+  --app-secondary: #D97706;
+  --app-secondary-text: #92400E;
+  --app-bg: #F1F5F9;
+  --app-surface: #FFFFFF;
+  --app-surface-muted: #F8FAFC;
+  --app-sidebar-bg: #FFFFFF;
+  --app-text: #0F172A;
+  --app-text-muted: #475569;
+  --app-border: #E2E8F0;
+  --app-border-control: #94A3B8;
+  --app-focus: #2563EB;
+  --app-status-new: #64748B;
+  --app-info: #2563EB;
+  --app-success: #15803D;
+  --app-success-soft: #DCFCE7;
+  --app-warning: #B45309;
+  --app-warning-soft: #FEF3C7;
+  --app-danger: #B91C1C;
+  --app-danger-soft: #FEF2F2;
+  --app-font: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --app-radius-sm: 6px;
+  --app-radius-md: 8px;
+  --app-radius-lg: 12px;
+  --app-elevation-1: 0 1px 3px rgba(15, 23, 42, 0.06), 0 4px 12px rgba(15, 23, 42, 0.04);
+  --app-elevation-2: 0 10px 24px rgba(15, 23, 42, 0.1), 0 3px 8px rgba(15, 23, 42, 0.06);
+  --app-motion-base: 180ms;
+  --app-ease-spring: cubic-bezier(0.22, 1, 0.36, 1);
+  --app-ease-out: cubic-bezier(0.2, 0, 0, 1);
+}
+
+/* Override aktif HANYA saat diakses lewat My-SUKA (auth_source === "mysuka") */
+[data-theme="mysuka"] {
+  --app-primary: var(--ms-color-primary, #155E38);
+  --app-primary-hover: var(--ms-color-primary-dark, #0F4A2C);
+  --app-primary-soft: var(--ms-color-primary-soft, #E4F1E8);
+  --app-primary-text-soft: var(--ms-color-primary-dark, #0F4A2C);
+  --app-on-primary: var(--ms-color-text-on-primary, #FFFFFF);
+  --app-secondary: var(--ms-color-secondary, #C59B27);
+  --app-secondary-text: var(--ms-color-secondary-text-on-light, #7A5A00);
+  --app-bg: var(--ms-color-background, #F8FAFC);
+  --app-surface: var(--ms-color-surface, #FFFFFF);
+  --app-surface-muted: color-mix(in srgb, var(--ms-color-primary-soft, #E4F1E8) 45%, var(--ms-color-background, #F8FAFC));
+  --app-sidebar-bg: var(--ms-color-surface, #FFFFFF);
+  --app-text: var(--ms-color-text, #14261B);
+  --app-text-muted: var(--ms-color-text-muted, #44574B);
+  --app-border: var(--ms-color-border, #DCE7E0);
+  --app-border-control: var(--ms-color-border-control, #769080);
+  --app-focus: var(--ms-color-focus, #1C5DA8);
+  --app-info: var(--ms-color-info, #1C5DA8);
+  --app-success: var(--ms-color-success, #1B7A43);
+  --app-success-soft: var(--ms-color-primary-soft, #E4F1E8);
+  --app-warning: var(--ms-color-warning, #A8540A);
+  --app-warning-soft: var(--ms-color-warning-soft, #FBF0E4);
+  --app-danger: var(--ms-color-danger, #B3261E);
+  --app-danger-soft: #FEF2F2;
+  --app-font: var(--ms-font, "Plus Jakarta Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif);
+  --app-radius-sm: var(--ms-radius-sm, 6px);
+  --app-radius-md: var(--ms-radius-md, 10px);
+  --app-radius-lg: var(--ms-radius-lg, 16px);
+  --app-elevation-1: var(--ms-elevation-1, 0 1px 3px rgba(20, 38, 27, 0.08));
+  --app-elevation-2: var(--ms-elevation-2, 0 10px 24px rgba(20, 38, 27, 0.12));
+  --app-motion-base: var(--ms-motion-base, 200ms);
+}
+
+@layer base {
+  html {
+    overflow-x: clip;
+  }
+
+  body {
+    background-color: var(--app-bg);
+    color: var(--app-text);
+    font-family: var(--app-font);
+    margin: 0;
+    overflow-x: clip;
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
+
+  [data-theme="mysuka"] body {
+    background-color: var(--ms-color-background, #F8FAFC);
+    color: var(--ms-color-text, #14261B);
+    font-family: var(--ms-font, "Plus Jakarta Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif);
+  }
+
+  a[href],
+  button:not(:disabled),
+  select:not(:disabled),
+  summary,
+  [role="button"] {
+    cursor: pointer;
+  }
+
+  button:disabled,
+  select:disabled {
+    cursor: not-allowed;
+  }
+
+  :is(a, button, input, select, textarea, [tabindex]):focus-visible {
+    outline: 2px solid var(--app-focus);
+    outline-offset: 2px;
+  }
+}
+
+@keyframes app-fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(12px) scale(0.99);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes app-slide-right {
+  from {
+    opacity: 0;
+    transform: translateX(-12px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes app-drawer-in {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(0);
+  }
+}
+
+@keyframes app-backdrop-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes app-modal-in {
+  from {
+    opacity: 0;
+    transform: scale(0.96) translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+.app-enter {
+  animation: app-fade-up 300ms var(--app-ease-spring) both;
+}
+
+.app-slide-in {
+  animation: app-slide-right 280ms var(--app-ease-spring) both;
+}
+
+.app-stagger {
+  animation: app-fade-up 340ms var(--app-ease-spring) both;
+  animation-delay: calc(min(var(--stagger, 0), 8) * 60ms);
+}
+
+.app-drawer-in {
+  animation: app-drawer-in 260ms var(--app-ease-spring) both;
+}
+
+.app-card-interactive {
+  box-shadow: var(--app-elevation-1);
+  border-bottom-width: 3px !important;
+  transition:
+    transform var(--app-motion-base) var(--app-ease-spring),
+    box-shadow var(--app-motion-base) var(--app-ease-spring),
+    border-color var(--app-motion-base) var(--app-ease-out),
+    background-color var(--app-motion-base) var(--app-ease-out);
+}
+
+.app-card-interactive:hover {
+  transform: translateY(-3px);
+  border-color: var(--app-primary) !important;
+  box-shadow: var(--app-elevation-2);
+}
+
+.app-card-interactive:active {
+  transform: translateY(1px);
+  box-shadow: var(--app-elevation-1);
+}
+
+.app-card-volume {
+  box-shadow: var(--app-elevation-1);
+  border-bottom-width: 2px;
+}
+
+.app-btn {
+  transition:
+    transform var(--app-motion-base) var(--app-ease-spring),
+    background-color var(--app-motion-base) var(--app-ease-out),
+    opacity var(--app-motion-base) var(--app-ease-out),
+    box-shadow var(--app-motion-base) var(--app-ease-out);
+}
+
+.app-btn:hover:not(:disabled) {
+  transform: translateY(-1px);
+}
+
+.app-btn:active:not(:disabled) {
+  transform: translateY(1px) scale(0.985);
+}
+
+.app-btn-primary {
+  border-bottom: 3px solid color-mix(in srgb, var(--app-primary) 72%, #000000);
+  box-shadow:
+    0 2px 6px rgba(15, 23, 42, 0.14),
+    inset 0 1px 0 rgba(255, 255, 255, 0.22);
+}
+
+.app-btn-primary:hover:not(:disabled) {
+  box-shadow:
+    0 6px 14px rgba(15, 23, 42, 0.18),
+    inset 0 1px 0 rgba(255, 255, 255, 0.28);
+}
+
+.app-btn-secondary {
+  border-bottom-width: 2px;
+  box-shadow:
+    0 1px 3px rgba(15, 23, 42, 0.06),
+    inset 0 1px 0 rgba(255, 255, 255, 0.75);
+}
+
+.app-sidebar {
+  transition: width 240ms var(--app-ease-spring);
+}
+
+.app-backdrop-in {
+  animation: app-backdrop-in 180ms ease-out both;
+}
+
+.app-modal-in {
+  animation: app-modal-in 260ms var(--app-ease-spring) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .app-enter,
+  .app-slide-in,
+  .app-stagger,
+  .app-drawer-in,
+  .app-backdrop-in,
+  .app-modal-in {
+    animation: none !important;
+  }
+
+  .app-card-interactive,
+  .app-btn,
+  .app-sidebar {
+    transition: none !important;
+  }
+
+  .app-card-interactive:hover,
+  .app-card-interactive:active,
+  .app-btn:hover:not(:disabled),
+  .app-btn:active:not(:disabled) {
+    transform: none !important;
+  }
+}

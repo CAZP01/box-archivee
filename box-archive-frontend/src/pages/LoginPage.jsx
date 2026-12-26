@@ -2,6 +2,7 @@ import React, { useState } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
 import { authService } from "../services/api";
 import { useAuth } from "../context/AuthContext";
+import { AudioSummaryIllustration } from "../components/ArchiveIllustrations";
 
 export default function LoginPage({ onLoginSuccess }) {
   const [loading, setLoading] = useState(false);
@@ -31,13 +32,13 @@ export default function LoginPage({ onLoginSuccess }) {
     try {
       const identifier = role === "mahasiswa" ? "2310605001" : "192005";
       const name = role === "mahasiswa" ? "Aisyah Ayudia Inara" : "Fitri Wulandari";
-      
+
       const data = await authService.mockLogin(role, identifier, name);
-      
+
       saveSession(
-        data.access_token, 
-        data.role, 
-        data.mysuka_user_id, 
+        data.access_token,
+        data.role,
+        data.mysuka_user_id,
         data.auth_source || "mock_dev",
         data.user_name || data.name || name,
         data.sid || null
@@ -46,7 +47,7 @@ export default function LoginPage({ onLoginSuccess }) {
       if (onLoginSuccess) {
         onLoginSuccess();
       }
-    
+
       navigate(fromPath, { replace: true });
     } catch (err) {
       console.error("[Mock Login] Error:", err);
@@ -56,23 +57,57 @@ export default function LoginPage({ onLoginSuccess }) {
   };
 
   return (
-    <div className="min-h-screen bg-slate-50 flex flex-col justify-center items-center p-4 font-sans">
-      <div className="max-w-md w-full bg-white rounded-2xl shadow-xl border border-slate-100 p-8">
+    <div
+      className="min-h-screen flex flex-col justify-center items-center p-4"
+      style={{
+        backgroundColor: "var(--app-bg)",
+        color: "var(--app-text)",
+        fontFamily: "var(--app-font)",
+      }}
+    >
+      <div
+        className="app-enter app-card-volume max-w-md w-full border p-8"
+        style={{
+          backgroundColor: "var(--app-surface)",
+          borderColor: "var(--app-border)",
+          borderRadius: "var(--app-radius-lg)",
+        }}
+      >
         <div className="text-center mb-8">
-          <h1 className="text-2xl font-bold text-slate-800">Box Archive</h1>
-          <p className="text-sm text-slate-500 mt-1 font-medium">Portal Autentikasi Superapp SSO</p>
+          <div className="flex justify-center mb-4">
+            <AudioSummaryIllustration />
+          </div>
+          <h1 className="text-2xl font-bold" style={{ color: "var(--app-text)" }}>
+            Box Archive
+          </h1>
+          <p className="text-sm mt-1 font-medium" style={{ color: "var(--app-text-muted)" }}>
+            Rekapan Materi &amp; Transkrip Perkuliahan
+          </p>
         </div>
 
         {error && (
-          <div className="mb-6 p-3 bg-red-50 border-l-4 border-red-500 rounded text-xs text-red-700">
+          <div
+            className="mb-6 p-3 border-l-4 rounded text-xs"
+            style={{
+              backgroundColor: "var(--app-danger-soft)",
+              borderColor: "var(--app-danger)",
+              color: "var(--app-danger)",
+            }}
+          >
             {error}
           </div>
         )}
 
         <button
+          type="button"
           onClick={handleSSOLogin}
           disabled={loading}
-          className="w-full py-3 px-4 bg-sky-600 hover:bg-sky-700 text-white font-semibold rounded-xl transition-all mb-4 disabled:opacity-50 shadow-sm flex items-center justify-center gap-2 text-sm"
+          className="app-btn app-btn-primary w-full min-h-[44px] px-4 font-semibold mb-4 disabled:opacity-50 flex items-center justify-center gap-2 text-sm hover:opacity-95"
+          style={{
+            backgroundColor: "var(--app-primary)",
+            color: "var(--app-on-primary)",
+            borderRadius: "var(--app-radius-md)",
+          }}
         >
           {loading ? (
             <span className="flex items-center gap-2">
@@ -88,27 +123,47 @@ export default function LoginPage({ onLoginSuccess }) {
           <>
             <div className="relative my-6 text-center">
               <div className="absolute inset-0 flex items-center">
-                <div className="w-full border-t border-slate-200"></div>
+                <div className="w-full border-t" style={{ borderColor: "var(--app-border)" }}></div>
               </div>
-              <span className="relative bg-white px-3 text-xs font-semibold text-slate-400">
+              <span
+                className="relative px-3 text-xs font-semibold"
+                style={{
+                  backgroundColor: "var(--app-surface)",
+                  color: "var(--app-text-muted)",
+                }}
+              >
                 MODE PENGEMBANGAN (BYPASS)
               </span>
             </div>
 
             <div className="grid grid-cols-2 gap-3">
               <button
+                type="button"
                 onClick={() => handleMockLogin("mahasiswa")}
                 disabled={loading}
-                className="py-2.5 px-3 bg-amber-50 hover:bg-amber-100 text-amber-800 text-xs font-semibold rounded-lg border border-amber-200 transition-all disabled:opacity-50 text-center"
+                className="app-btn app-btn-secondary min-h-[44px] px-3 text-xs font-semibold border transition-opacity disabled:opacity-50 text-center hover:opacity-90"
+                style={{
+                  backgroundColor: "var(--app-warning-soft)",
+                  color: "var(--app-warning)",
+                  borderColor: "var(--app-border)",
+                  borderRadius: "var(--app-radius-sm)",
+                }}
               >
-                ⚡ Login Demo Mahasiswa
+                Login Demo Mahasiswa
               </button>
               <button
+                type="button"
                 onClick={() => handleMockLogin("dosen")}
                 disabled={loading}
-                className="py-2.5 px-3 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 text-xs font-semibold rounded-lg border border-emerald-200 transition-all disabled:opacity-50 text-center"
+                className="app-btn app-btn-secondary min-h-[44px] px-3 text-xs font-semibold border transition-opacity disabled:opacity-50 text-center hover:opacity-90"
+                style={{
+                  backgroundColor: "var(--app-success-soft)",
+                  color: "var(--app-success)",
+                  borderColor: "var(--app-border)",
+                  borderRadius: "var(--app-radius-sm)",
+                }}
               >
-                ⚡ Login Demo Dosen
+                Login Demo Dosen
               </button>
             </div>
           </>
