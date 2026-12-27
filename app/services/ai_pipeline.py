@@ -1,4 +1,5 @@
 import os
+import re
 import json
 import logging
 import mimetypes
@@ -28,18 +29,20 @@ async def transcribe_audio_groq(file_path: str) -> Tuple[str, list]:
     if not mime_type:
         mime_type = "audio/mpeg"
 
+    stt_model = getattr(settings, "GROQ_STT_MODEL", None) or os.getenv("GROQ_STT_MODEL", "whisper-large-v3")
+
     async with httpx.AsyncClient(timeout=300.0) as client:
         with open(file_path, "rb") as audio_file:
             files = {
                 "file": (os.path.basename(file_path), audio_file, mime_type)
             }
             data = {
-                "model": "whisper-large-v3",
+                "model": stt_model,
                 "response_format": "verbose_json",
                 "language": "id"
             }
 
-            logger.info(f"[AI PIPELINE] Mengirim berkas {file_path} ({mime_type}) ke Groq Whisper API...")
+            logger.info(f"[AI PIPELINE] Mengirim berkas {file_path} ({mime_type}) ke Groq Whisper ({stt_model})...")
             response = await client.post(
                 f"{GROQ_BASE_URL}/audio/transcriptions",
                 headers=headers,
@@ -70,12 +73,20 @@ async def transcribe_audio_groq(file_path: str) -> Tuple[str, list]:
 
 async def generate_ai_summary(transkrip_text: str, topik: str) -> dict:
     """
-    Mengirim teks transkrip ke LLM Groq (Llama-3.3-70b-versatile) untuk 
-    menghasilkan ringkasan berformat JSON terstruktur.
+    Mengirim teks transkrip ke LLM Groq dengan mekanisme auto-fallback model
+    untuk menghasilkan ringkasan berformat JSON terstruktur.
     """
     api_key = getattr(settings, "GROQ_API_KEY", None) or os.getenv("GROQ_API_KEY")
     if not api_key:
         raise ValueError("GROQ_API_KEY tidak ditemukan di environment variables.")
+
+    primary_model = getattr(settings, "GROQ_MODEL", None) or os.getenv("GROQ_MODEL", "qwen/qwen3.8-27b")
+    candidate_models = list(dict.fromkeys([
+        primary_model,
+        "qwen/qwen3.8-27b",
+        "openai/gpt-oss-20b",
+        "openai/gpt-oss-120b",
+    ]))
 
     headers = {
         "Authorization": f"Bearer {api_key}",
@@ -92,39 +103,56 @@ async def generate_ai_summary(transkrip_text: str, topik: str) -> dict:
           "rekomendasi_belajar": ["Langkah tindak lanjut 1", "Langkah 2"]
         }
     
-        Pastikan output HANYA berupa JSON valid tanpa teks pendukung lainnya.
+        Pastikan output HANYA berupa objek JSON valid tanpa teks pendukung atau blok <think> lainnya.
         """
     
     truncated_transcript = transkrip_text[:40000] if len(transkrip_text) > 40000 else transkrip_text
     user_prompt = f"Topik Perkuliahan: {topik}\n\nTranskrip Lengkap:\n{truncated_transcript}"
 
-    payload = {
-        "model": "llama-3.3-70b-versatile", 
-        "messages": [
-            {"role": "system", "content": system_prompt},
-            {"role": "user", "content": user_prompt}
-        ],
-        "response_format": {"type": "json_object"},
-        "temperature": 0.3,
-        "max_tokens": 2048
-    }
+    response = None
+    last_error_text = ""
 
     async with httpx.AsyncClient(timeout=90.0) as client:
-        logger.info("[AI PIPELINE] Mengirim transkrip ke Llama 3.3 70B untuk generasi ringkasan...")
-        response = await client.post(
-            f"{GROQ_BASE_URL}/chat/completions",
-            headers=headers,
-            json=payload
-        )
+        for model_id in candidate_models:
+            payload = {
+                "model": model_id,
+                "messages": [
+                    {"role": "system", "content": system_prompt},
+                    {"role": "user", "content": user_prompt}
+                ],
+                "response_format": {"type": "json_object"},
+                "temperature": 0.3,
+                "max_tokens": 2048
+            }
 
-    if response.status_code != 200:
-        logger.error(f"[AI PIPELINE] Eror LLM Summary Groq: {response.text}")
-        raise RuntimeError(f"Gagal menghasilkan ringkasan AI: {response.text}")
+            logger.info(f"[AI PIPELINE] Mengirim transkrip ke {model_id} untuk generasi ringkasan...")
+            res = await client.post(
+                f"{GROQ_BASE_URL}/chat/completions",
+                headers=headers,
+                json=payload
+            )
+
+            if res.status_code == 200:
+                response = res
+                break
+
+            last_error_text = res.text
+            if res.status_code == 404 or "model_not_found" in res.text:
+                logger.warning(f"[AI PIPELINE] Model {model_id} tidak tersedia, mencoba model cadangan...")
+                continue
+
+            logger.error(f"[AI PIPELINE] Eror LLM Summary Groq ({model_id}): {res.text}")
+            raise RuntimeError(f"Gagal menghasilkan ringkasan AI: {res.text}")
+
+    if response is None:
+        logger.error(f"[AI PIPELINE] Semua model LLM gagal diakses: {last_error_text}")
+        raise RuntimeError(f"Gagal menghasilkan ringkasan AI: {last_error_text}")
 
     res_json = response.json()
     content_str = res_json["choices"][0]["message"]["content"]
 
-    clean_content = content_str.strip()
+    clean_content = re.sub(r"<think>.*?</think>", "", content_str, flags=re.DOTALL).strip()
+
     if clean_content.startswith("```"):
         lines = clean_content.splitlines()
         if lines[0].startswith("```"):
@@ -139,7 +167,7 @@ async def generate_ai_summary(transkrip_text: str, topik: str) -> dict:
         logger.warning("[AI PIPELINE] Parsing JSON gagal, menggunakan fallback struktur ringkasan.")
         ringkasan_json = {
             "course_name": topik,
-            "ringkasan_eksekutif": content_str,
+            "ringkasan_eksekutif": clean_content,
             "poin_kunci": [],
             "istilah_kunci": [],
             "rekomendasi_belajar": []
