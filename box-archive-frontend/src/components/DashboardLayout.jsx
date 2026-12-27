@@ -3,7 +3,6 @@ import { Outlet, useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { courseService } from '../services/api';
 import {
-  LogOut,
   BookMarked,
   LayoutGrid,
   BookOpen,
@@ -22,7 +21,7 @@ function getInitials(name) {
 }
 
 export default function DashboardLayout({ children }) {
-  const { user, authSource, logoutLocal } = useAuth();
+  const { user } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
 
@@ -30,8 +29,6 @@ export default function DashboardLayout({ children }) {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [sidebarCourses, setSidebarCourses] = useState([]);
   const mobileTriggerRef = useRef(null);
-
-  const isMySuka = authSource === 'mysuka';
 
   useEffect(() => {
     let active = true;
@@ -66,11 +63,6 @@ export default function DashboardLayout({ children }) {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [mobileOpen]);
 
-  const handleLogout = () => {
-    logoutLocal();
-    navigate('/login', { replace: true });
-  };
-
   const isDashboardActive = location.pathname === '/dashboard' || location.pathname === '/';
   const displayName = user?.name || user?.nama || 'Pengguna';
   const displayRole = user?.role || 'mahasiswa';
@@ -86,7 +78,7 @@ export default function DashboardLayout({ children }) {
           <button
             type="button"
             onClick={() => navigate('/dashboard')}
-            className="flex items-center gap-2.5 text-left min-h-[44px] rounded-lg pr-2"
+            className="flex items-center gap-2.5 text-left min-h-11 rounded-lg pr-2"
           >
             <div
               className="w-9 h-9 flex items-center justify-center shrink-0 shadow-sm"
@@ -114,7 +106,7 @@ export default function DashboardLayout({ children }) {
           onClick={() => setCollapsed((v) => !v)}
           aria-expanded={!collapsed}
           aria-label={collapsed ? 'Perluas bilah navigasi' : 'Ciutkan bilah navigasi'}
-          className="hidden md:inline-flex items-center justify-center min-w-[44px] min-h-[44px] rounded-lg app-btn"
+          className="hidden md:inline-flex items-center justify-center min-w-11 min-h-11 rounded-lg app-btn"
           style={{ color: 'var(--app-text-muted)' }}
           title={collapsed ? 'Perluas sidebar' : 'Ciutkan sidebar'}
         >
@@ -129,7 +121,7 @@ export default function DashboardLayout({ children }) {
               mobileTriggerRef.current?.focus();
             }}
             aria-label="Tutup menu navigasi"
-            className="md:hidden inline-flex items-center justify-center min-w-[44px] min-h-[44px] rounded-lg"
+            className="md:hidden inline-flex items-center justify-center min-w-11 min-h-11 rounded-lg"
             style={{ color: 'var(--app-text-muted)' }}
           >
             <X size={20} aria-hidden="true" />
@@ -150,7 +142,7 @@ export default function DashboardLayout({ children }) {
             onClick={() => navigate('/dashboard')}
             aria-label="Daftar Mata Kuliah"
             aria-current={isDashboardActive ? 'page' : undefined}
-            className={`w-full flex items-center ${isCompact ? 'justify-center px-2' : 'gap-3 px-3'} min-h-[44px] text-sm transition-colors relative`}
+            className={`w-full flex items-center ${isCompact ? 'justify-center px-2' : 'gap-3 px-3'} min-h-11 text-sm transition-colors relative`}
             style={{
               backgroundColor: isDashboardActive ? 'var(--app-primary-soft)' : 'transparent',
               color: isDashboardActive ? 'var(--app-primary-text-soft)' : 'var(--app-text)',
@@ -192,7 +184,7 @@ export default function DashboardLayout({ children }) {
                   aria-label={label}
                   aria-current={isCurrent ? 'page' : undefined}
                   title={isCompact ? label : undefined}
-                  className={`w-full flex items-center ${isCompact ? 'justify-center px-2' : 'gap-3 px-3'} min-h-[44px] text-xs transition-colors relative`}
+                  className={`w-full flex items-center ${isCompact ? 'justify-center px-2' : 'gap-3 px-3'} min-h-11 text-xs transition-colors relative`}
                   style={{
                     backgroundColor: isCurrent ? 'var(--app-primary-soft)' : 'transparent',
                     color: isCurrent ? 'var(--app-primary-text-soft)' : 'var(--app-text-muted)',
@@ -216,7 +208,7 @@ export default function DashboardLayout({ children }) {
         )}
       </nav>
 
-      {/* Identitas Pengguna + Logout */}
+      {/* Identitas Pengguna + Kembali ke My-SUKA */}
       <div className="p-3 border-t space-y-2 shrink-0" style={{ borderColor: 'var(--app-border)' }}>
         <div
           className={`flex items-center ${isCompact ? 'justify-center' : 'gap-2.5 px-2'} py-1.5`}
@@ -244,40 +236,21 @@ export default function DashboardLayout({ children }) {
           )}
         </div>
 
-        {isMySuka && (
-          <a
-            href="https://mysuka.web.id"
-            aria-label="Kembali ke Portal My-SUKA"
-            title={isCompact ? 'Kembali ke My-SUKA' : undefined}
-            className={`app-btn app-btn-secondary w-full flex items-center ${isCompact ? 'justify-center px-2' : 'gap-2.5 px-3'} min-h-[44px] text-xs font-semibold border`}
-            style={{
-              backgroundColor: 'var(--app-primary-soft)',
-              color: 'var(--app-primary-text-soft)',
-              borderColor: 'var(--app-border)',
-              borderRadius: 'var(--app-radius-sm)',
-            }}
-          >
-            <ArrowLeft size={15} className="shrink-0" aria-hidden="true" />
-            {!isCompact && <span>Kembali ke My-SUKA</span>}
-          </a>
-        )}
-
-        <button
-          type="button"
-          onClick={handleLogout}
-          aria-label="Logout"
-          title={isCompact ? 'Logout' : undefined}
-          className={`app-btn app-btn-secondary w-full flex items-center ${isCompact ? 'justify-center px-2' : 'gap-2.5 px-3'} min-h-[44px] text-xs font-semibold border`}
+        <a
+          href="https://mysuka.web.id"
+          aria-label="Kembali ke Portal My-SUKA"
+          title={isCompact ? 'Kembali ke My-SUKA' : undefined}
+          className={`app-btn app-btn-secondary w-full flex items-center ${isCompact ? 'justify-center px-2' : 'gap-2.5 px-3'} min-h-11 text-xs font-semibold border`}
           style={{
-            backgroundColor: 'var(--app-surface-muted)',
-            color: 'var(--app-text)',
+            backgroundColor: 'var(--app-primary-soft)',
+            color: 'var(--app-primary-text-soft)',
             borderColor: 'var(--app-border)',
             borderRadius: 'var(--app-radius-sm)',
           }}
         >
-          <LogOut size={15} className="shrink-0" aria-hidden="true" />
-          {!isCompact && <span>Logout</span>}
-        </button>
+          <ArrowLeft size={15} className="shrink-0" aria-hidden="true" />
+          {!isCompact && <span>Kembali ke My-SUKA</span>}
+        </a>
       </div>
     </div>
   );
@@ -305,7 +278,7 @@ export default function DashboardLayout({ children }) {
           onClick={() => setMobileOpen(true)}
           aria-expanded={mobileOpen}
           aria-label="Buka menu navigasi"
-          className="inline-flex items-center gap-2 min-h-[44px] px-2 -ml-2 text-sm font-semibold rounded-lg"
+          className="inline-flex items-center gap-2 min-h-11 px-2 -ml-2 text-sm font-semibold rounded-lg"
           style={{ color: 'var(--app-text)' }}
         >
           <Menu size={20} aria-hidden="true" />
@@ -326,7 +299,7 @@ export default function DashboardLayout({ children }) {
       {/* Sidebar Kiri Desktop */}
       <aside
         className={`hidden md:flex flex-col shrink-0 border-r app-sidebar sticky top-0 h-screen ${
-          collapsed ? 'w-[76px]' : 'w-64'
+          collapsed ? 'w-19' : 'w-64'
         }`}
         style={{
           backgroundColor: 'var(--app-sidebar-bg, var(--app-surface))',
