@@ -25,6 +25,18 @@
       "destination": "https://box-archivee-875j.vercel.app/archive/api/widget/summary"
     },
     {
+      "source": "/archive/api/docs",
+      "destination": "https://box-archivee-875j.vercel.app/archive/api/docs"
+    },
+    {
+      "source": "/archive/api/redoc",
+      "destination": "https://box-archivee-875j.vercel.app/archive/api/redoc"
+    },
+    {
+      "source": "/archive/api/openapi.json",
+      "destination": "https://box-archivee-875j.vercel.app/archive/api/openapi.json"
+    },
+    {
       "source": "/archive/api/:path*",
       "destination": "https://box-archivee-875j.vercel.app/api/v1/:path*"
     },

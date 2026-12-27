@@ -46,9 +46,9 @@ def create_app(
         title=getattr(settings, "PROJECT_NAME", "Box Archive API"),
         version=getattr(settings, "VERSION", "1.1.0"),
         description="Backend Box Archive - Integrated with My-SUKA Superapp SSO v1.1.0",
-        docs_url=None if resolved_cfg.production else "/docs",
-        redoc_url=None if resolved_cfg.production else "/redoc",
-        openapi_url=None if resolved_cfg.production else "/openapi.json",
+        docs_url="/archive/api/docs",
+        redoc_url="/archive/api/redoc",
+        openapi_url="/archive/api/openapi.json",
     )
 
     app.add_middleware(
