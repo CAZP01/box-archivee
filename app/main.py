@@ -6,7 +6,9 @@ import logging
 import secrets
 from urllib.parse import parse_qs
 
-from fastapi import FastAPI, Header, HTTPException, Request
+import httpx
+from fastapi.openapi.docs import get_swagger_ui_html
+from fastapi import FastAPI, Header, HTTPException, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, PlainTextResponse, RedirectResponse
 
@@ -46,10 +48,42 @@ def create_app(
         title=getattr(settings, "PROJECT_NAME", "Box Archive API"),
         version=getattr(settings, "VERSION", "1.1.0"),
         description="Backend Box Archive - Integrated with My-SUKA Superapp SSO v1.1.0",
-        docs_url="/archive/api/docs",
-        redoc_url="/archive/api/redoc",
+        docs_url=None,
+        redoc_url=None,
         openapi_url="/archive/api/openapi.json",
     )
+
+    _SWAGGER_CACHE = {}
+
+    async def _get_cached_asset(url: str, media_type: str) -> Response:
+        if url not in _SWAGGER_CACHE:
+            async with httpx.AsyncClient(timeout=15.0) as client:
+                res = await client.get(url)
+                _SWAGGER_CACHE[url] = res.content
+        return Response(content=_SWAGGER_CACHE[url], media_type=media_type)
+
+    @app.get("/api/v1/swagger-ui.css", include_in_schema=False)
+    async def swagger_css():
+        return await _get_cached_asset(
+            "https://cdn.jsdelivr.net/npm/swagger-ui-dist@5/swagger-ui.css",
+            "text/css",
+        )
+
+    @app.get("/api/v1/swagger-ui-bundle.js", include_in_schema=False)
+    async def swagger_js():
+        return await _get_cached_asset(
+            "https://cdn.jsdelivr.net/npm/swagger-ui-dist@5/swagger-ui-bundle.js",
+            "application/javascript",
+        )
+
+    @app.get("/archive/api/docs", include_in_schema=False)
+    async def custom_swagger_ui():
+        return get_swagger_ui_html(
+            openapi_url="/archive/api/openapi.json",
+            title="Box Archive API - Docs",
+            swagger_css_url="/archive/api/swagger-ui.css",
+            swagger_js_url="/archive/api/swagger-ui-bundle.js",
+        )
 
     app.add_middleware(
         CORSMiddleware,
